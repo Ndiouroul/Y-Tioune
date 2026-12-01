@@ -1,0 +1,10 @@
+requests
+eventlet
+flask
+Flask-Mail
+redis
+python-arango
+minio
+psycopg2-binary
+confluent-kafka
+apache-airflow==2.9.1

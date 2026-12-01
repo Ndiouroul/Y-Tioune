@@ -1,0 +1,283 @@
+Parfait — je te mets une **spécification propre, structurée et sauvegardable en texte brut** de ton architecture “Meteo 2.0 Global”.
+
+---
+
+# 🌍📌 METEO 2.0 GLOBAL — ARCHITECTURE (VERSION CONSOLIDÉE)
+
+---
+
+# 1. OBJECTIF DU SYSTÈME
+
+Construire un système de prévision météo global basé sur :
+
+* une grille spatio-temporelle mondiale
+* des graphes d’interactions physiques et climatiques
+* des modèles locaux spécialisés
+* une hiérarchie cellule → zone → planète
+
+Le système doit produire des prévisions locales et régionales cohérentes dans le temps.
+
+---
+
+# 2. REPRÉSENTATION DU MONDE
+
+---
+
+## 2.1 Grille globale (base physique)
+
+La planète est représentée par une grille régulière :
+
+* cellules de taille fixe (ex : 10–25 km)
+* chaque cellule contient des variables météo :
+
+```
+temperature
+pression
+humidite
+vent (u, v)
+precipitations
+```
+
+Chaque cellule est un nœud de base du système.
+
+---
+
+## 2.2 Localités humaines
+
+Les villes (ex : Dakar) sont intégrées comme points spéciaux :
+
+Dakar
+
+* projetées sur une ou plusieurs cellules
+* utilisées pour interprétation et supervision
+* n’ajoutent pas une nouvelle grille
+
+---
+
+## 2.3 Zones climatiques (clusters)
+
+Les cellules sont regroupées automatiquement ou semi-manuellement en zones :
+
+* désert
+* forêt
+* océan
+* savane
+* zones urbaines
+
+Ces zones sont :
+
+* des regroupements de cellules
+* pas des entités indépendantes physiques
+
+---
+
+# 3. STRUCTURE GRAPHIQUE
+
+Le système repose sur 3 niveaux de graphes superposés.
+
+---
+
+## 3.1 Graphe physique (local)
+
+```
+cellule ↔ cellule
+```
+
+Caractéristiques :
+
+* voisinage spatial (N, S, E, O + diagonales)
+* diffusion physique (température, vent, pression)
+
+Objectif :
+→ modéliser la dynamique locale du climat
+
+---
+
+## 3.2 Graphe climatique (hiérarchique)
+
+```
+cellules → zones climatiques
+zones ↔ zones (adjacentes)
+```
+
+Caractéristiques :
+
+* propagation régionale
+* interaction entre biomes (océan ↔ continent, désert ↔ forêt)
+
+Objectif :
+→ capturer les dynamiques météorologiques à moyenne échelle
+
+---
+
+## 3.3 Graphe humain (optionnel mais utile)
+
+```
+villes → cellules
+villes → zones
+```
+
+Objectif :
+→ relier les observations humaines au système physique
+
+---
+
+# 4. ARCHITECTURE DU MODÈLE
+
+---
+
+## 4.1 GNN local (intra-zone)
+
+Entrée :
+
+* cellules d’une zone
+
+Fonction :
+
+* propagation locale des informations météo
+
+Sortie :
+
+* embedding de chaque cellule enrichi
+
+---
+
+## 4.2 Pooling / agrégation
+
+Les cellules sont compressées en représentation de zone :
+
+```
+cellules → embedding_zone
+```
+
+---
+
+## 4.3 GNN global (inter-zones)
+
+Entrée :
+
+* embeddings des zones
+
+Structure :
+
+```
+zone ↔ zone (voisinage géographique)
+```
+
+Fonction :
+
+* propagation des influences climatiques entre zones
+
+---
+
+## 4.4 LFM (modèle temporel par zone)
+
+Chaque zone possède un modèle temporel :
+
+Entrée :
+
+```
+- état local zone
+- embedding GNN local
+- embedding GNN global
+```
+
+Sortie :
+
+```
+prédiction météo zone (t+1)
+```
+
+---
+
+# 5. FLUX COMPLET DU SYSTÈME
+
+```
+(1) Grille mondiale (cellules)
+        ↓
+(2) GNN local (cellule ↔ cellule)
+        ↓
+(3) Pooling → zones climatiques
+        ↓
+(4) GNN global (zones ↔ zones)
+        ↓
+(5) Fusion des embeddings
+        ↓
+(6) LFM par zone
+        ↓
+(7) Prédiction météo (t+1)
+```
+
+---
+
+# 6. PRINCIPES FONDAMENTAUX
+
+---
+
+## 6.1 Localité physique
+
+La météo locale dépend principalement :
+
+* des cellules voisines
+* des gradients physiques
+
+---
+
+## 6.2 Couplage régional
+
+Les zones influencent leurs voisines proches via :
+
+* vents
+* masses d’air
+* océans
+
+---
+
+## 6.3 Hiérarchie multi-échelle
+
+* cellule → micro-climat
+* zone → climat régional
+* inter-zones → climat global
+
+---
+
+## 6.4 Séparation des rôles
+
+* GNN local → physique spatiale
+* GNN global → interactions climatiques
+* LFM → dynamique temporelle
+
+---
+
+# 7. CONTRAINTES TECHNIQUES (RTX 3080)
+
+* calcul par sous-graphe (batch spatial)
+* pas de graphe global dense
+* embeddings compressés obligatoires
+* entraînement séquentiel ou par patch
+* mixed precision (FP16 recommandé)
+
+---
+
+# 8. OBJECTIF FINAL
+
+Le système doit permettre :
+
+* prévisions locales précises
+* cohérence climatique globale
+* propagation des phénomènes météo
+* interprétation humaine (via villes et zones)
+
+---
+
+# 🌍 FIN DE SPÉCIFICATION
+
+---
+
+Si tu veux, prochaine étape je peux t’aider à :
+
+👉 transformer ça en **schéma d’implémentation PyTorch (modules + classes + tensors)**
+👉 ou définir le pipeline d’entraînement exact (loss, batching, datasets)
+
+Là tu es littéralement à 1 étape du design d’ingénierie réel.
+

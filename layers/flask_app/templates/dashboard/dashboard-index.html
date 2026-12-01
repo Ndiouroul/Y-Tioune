@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport"
+          content="width=device-width, user-scalable=no, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <link rel="stylesheet" href="{{url_for('static', filename='dist/output.css')}}">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
+    <meta http-equiv="X-UA-Compatible" content="ie=edge">
+    <link rel="icon" type="image/x-icon" href="{{ url_for('main.serve_storage_file', folder='images', filename='local_1.svg') }}">
+    <title>Dashboard</title>
+</head>
+<body class="w-screen h-screen ">
+    {% include 'includes/navbar.html' %}
+    <div class="pt-12.5 w-full h-full flex gap-3">
+        <div class="w-62.5 min-w-62.5 h-full bg-blue-600 px-2 py-4 flex flex-col gap-3">
+            <p id="meteo" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-chart-line pr-2"></i> Meteo
+            </p>
+            <p id="ingestion" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-download pr-2"></i> Ingestion
+            </p>
+            <p id="entrainement" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-dumbbell pr-2"></i> Entrainement
+            </p>
+            <p id="models" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-brain pr-2"></i> Models
+            </p>
+            <p id="datas" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-database pr-2"></i> Datas
+            </p>
+            <p id="processing" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-gears pr-2"></i> Processing
+            </p>
+            <p id="etat" class="w-[94%] text-white cursor-pointer p-2 border border-white rounded-[.7rem] transform-transition duration-200 active:scale-102 font-bold hover:translate-x-3">
+                <i class="fa-solid fa-gear pr-2"></i> Etat
+            </p>
+        </div>
+        <div id="bloc-main" class="w-full h-full bg-slate-100">
+
+        </div>
+    </div>
+
+    <script type="module" src="{{ url_for('static', filename='js/dashboard/dashboard-index.js')}}"></script>
+</body>
+</html>

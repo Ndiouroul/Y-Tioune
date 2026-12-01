@@ -1,0 +1,4 @@
+{"timestamp":"2026-07-23T00:44:01.865998","level":"info","event":"DAG bundles loaded: dags-folder","logger":"airflow.dag_processing.bundles.manager.DagBundlesManager"}
+{"timestamp":"2026-07-23T00:44:01.867633","level":"info","event":"Filling up the DagBag from /sources/dags/main_dag.py","logger":"airflow.models.dagbag.DagBag"}
+{"timestamp":"2026-07-23T00:44:01.931919","level":"info","event":"✨ [Airflow] Message envoyé avec succès sur le topic 'ingestion-geonames'","logger":"unusual_prefix_04c7b141cc74dd584c704c40db53a09e769e1831_main_dag"}
+{"timestamp":"2026-07-23T00:44:01.933166","level":"info","event":"Done. Returned value was: None","logger":"airflow.task.operators.airflow.providers.standard.operators.python.PythonOperator"}

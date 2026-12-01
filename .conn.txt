@@ -1,0 +1,66 @@
+
+# reinitialisation cpomplete
+docker compose down -v --remove-orphans && docker compose up -d --build
+
+# reconstruction de l'environnement docker
+docker compose up -d --build
+
+# demarrage de docker
+docker compose up -d
+
+# visualiser ce qui se passe dans le conteneur des worker
+docker compose logs worker -f
+
+# entrer dans le conteneur postgres
+docker exec -it postgres_db psql -U dash -d db_dash_postgres_pro
+
+# Le nombre d'observation dans postgres
+SELECT country_code, COUNT(*)
+FROM datas_meteo
+GROUP BY country_code;
+
+# Niveau de traitement postgres
+select * from data_meteo_treated;
+
+# Entrer dans le conteneur arango
+docker exec -it arango_db arangosh --server.endpoint tcp://127.0.0.1:8529 --server.username root --server.password arango_root_password_dash --server.database db_dash_arango_pro
+# Afficer Localites traitees
+db.localites.all().toArray()
+
+
+../tailwindcss-linux-x64 -i ./layers/flask_app/static/css/input.css -o ./layers/flask_app/static/dist/output.css --watch
+
+docker exec -it postgres_db psql -U dash -d db_dash_postgres_pro
+
+docker exec airflow_web cat /opt/airflow/simple_auth_manager_passwords.json.generated
+
+docker exec -it airflow_web airflow users create \
+    --username admin \
+    --password admin \
+    --firstname admin \
+    --lastname admin \
+    --role Admin \
+    --email admin@example.com
+
+
+db._query(`
+FOR doc IN pays
+FILTER doc.code_pays == "ML"
+COLLECT WITH COUNT INTO length
+RETURN length
+`).toArray()
+
+
+
+docker compose down --remove-orphans
+docker compose down -v --rmi all
+docker system prune -a --volumes -f
+docker builder prune -a -f
+rm -rf ./storage/promtheus/*
+rm -rf ./storage/logs/*
+docker compose up -d --build
+docker ps
+docker compose logs -f app
+
+
+

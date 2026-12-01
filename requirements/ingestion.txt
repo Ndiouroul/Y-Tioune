@@ -1,0 +1,17 @@
+cdsapi
+scrapy
+curl_cffi
+requests
+minio
+python-magic
+confluent-kafka
+tqdm
+python-dotenv
+psycopg2-binary
+cdsapi>=0.7.0
+beautifulsoup4
+lxml
+python-arango
+libtorrent
+country-bounding-boxes
+yt-dlp

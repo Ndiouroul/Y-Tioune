@@ -1,76 +1,120 @@
-# =============================================================================
-#  y-tioune — docker-compose de reconstruction
-#
-#  ⚠️  Fichier déduit de l'arborescence du projet, pas la configuration
-#       d'origine. Les noms de modules, collections et buckets restent à
-#       confirmer avec les vraies sources.
-#
-#  Services : PostgreSQL, ArangoDB, SeaweedFS (S3), Redpanda
-#  Démarrage :
-#      cp .env.example .env
-#      docker compose up -d --build
-# =============================================================================
-name: y-tioune
-
-x-app-build: &app-build
-  context: .
-  dockerfile: dockerfiles/Dockerfile
-
-x-app-env: &app-env
-  PROJECT_NAME: y-tioune
-  POSTGRES_DSN: ${POSTGRES_DSN:-postgresql+psycopg://cons:cons@postgres:5432/y_tioune}
-  POSTGRES_ECHO: ${POSTGRES_ECHO:-false}
-  ARANGO_URL: ${ARANGO_URL:-http://arango:8529}
-  ARANGO_USER: ${ARANGO_USER:-root}
-  ARANGO_PASSWORD: ${ARANGO_PASSWORD:-cons}
-  ARANGO_DB: ${ARANGO_DB:-y_tioune}
-  SEAWEED_ENDPOINT: ${SEAWEED_ENDPOINT:-http://seaweedfs:8333}
-  SEAWEED_ACCESS_KEY: ${SEAWEED_ACCESS_KEY:-cons}
-  SEAWEED_SECRET_KEY: ${SEAWEED_SECRET_KEY:-cons-secret}
-  SEAWEED_REGION: ${SEAWEED_REGION:-us-east-1}
-  SEAWEED_BUCKETS: ${SEAWEED_BUCKETS:-y-tioune-contracts,y-tioune-documents}
-  SECRET_KEY: ${SECRET_KEY:-dev-only-change-me}
-  BOOTSTRAP_STRICT: ${BOOTSTRAP_STRICT:-false}
-  KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
 
 services:
-  postgres:
-    image: postgres:16-alpine
+
+  # --- COUCHE SEEDING & INITIALISATION ---
+  bootstrap:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.bootstrap
+    container_name: dash_bootstrap
+    restart: "no"
+    volumes:
+      - ./layers/bootstrap:/app
+    command: python main_bootstrap.py
+    env_file:
+      - .env
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-y_tioune}
-      POSTGRES_USER: ${POSTGRES_USER:-cons}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-cons}
+      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
+      POSTGRES_HOST: postgres
+      ARANGO_HOST: http://arango:8529
+      MINIO_ENDPOINT: minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      arango:
+        condition: service_started
+      redpanda:
+        condition: service_started
+      minio:
+        condition: service_healthy
+
+  # --- COUCHE API INTERFACE ---
+  flask:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.flask
+    container_name: flask_app
+    restart: unless-stopped
     ports:
-      - "${POSTGRES_PORT:-5434}:5432"
+      - "5000:5000"
+    volumes:
+      - ./layers/flask_app:/app
+      - ./storage:/app/storage
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
+      POSTGRES_HOST: postgres
+      ARANGO_HOST: http://arango:8529
+      MODEL_GENERATIVE_URL: http://model_generative:5001
+      MODEL_PREDICTION_URL: http://model_predictive:5002
+#      MODEL_RL_URL: http://model_rl:5004
+    command: gunicorn --workers-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 main_flask:app
+    depends_on:
+      postgres:
+        condition: service_healthy
+      arango:
+        condition: service_started
+      redpanda:
+        condition: service_started
+
+  
+  # --- COUCHE TRAITEMENT TEMPS RÉEL ---
+  processing:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.processing
+    container_name: processing_service
+    restart: unless-stopped
+    command: python main_processing.py
+    volumes:
+      - ./layers/processing:/app
+      - processing_storage:/app/processed_files
+    env_file:
+      - .env
+    ports:
+      - "05314:05314"
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
+      POSTGRES_HOST: postgres
+      ARANGO_HOST: http://arango:8529
+      MINIO_ENDPOINT: minio:9000
+    depends_on:
+      postgres:
+        condition: service_healthy
+      arango:
+        condition: service_started
+      redpanda:
+        condition: service_started
+
+  
+  # --- COUCHE BASES DE DONNÉES ---
+  postgres:
+    image: timescale/timescaledb:latest-pg16
+    container_name: postgres_db
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
       interval: 5s
       timeout: 5s
-      retries: 20
-      start_period: 5s
+      retries: 5
 
   arango:
-    image: arangodb:3.12
+    image: arangodb:3.12.5
+    container_name: arango_db
+    restart: unless-stopped
     environment:
-      ARANGO_ROOT_PASSWORD: ${ARANGO_PASSWORD:-cons}
+      ARANGO_ROOT_PASSWORD: ${ARANGO_ROOT_PASSWORD}
     ports:
-      - "${ARANGO_PORT:-8531}:8529"
+      - "8529:8529"
     volumes:
       - arango_data:/var/lib/arangodb3
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          arangosh --server.endpoint tcp://127.0.0.1:8529
-          --server.username root
-          --server.password "$${ARANGO_ROOT_PASSWORD}"
-          --javascript.execute-string "db._version()" >/dev/null 2>&1
-      interval: 10s
-      timeout: 10s
-      retries: 20
-      start_period: 20s
 
   seaweedfs:
     image: chrislusf/seaweedfs:latest
@@ -82,9 +126,9 @@ services:
       - -dir=/data
       - -master.volumeSizeLimitMB=1024
     ports:
-      - "${SEAWEED_S3_PORT:-8335}:8333"
-      - "${SEAWEED_MASTER_PORT:-9335}:9333"
-      - "${SEAWEED_FILER_PORT:-8890}:8888"
+      - "${SEAWEED_S3_PORT:-8336}:8333"
+      - "${SEAWEED_MASTER_PORT:-9336}:9333"
+      - "${SEAWEED_FILER_PORT:-8891}:8888"
     volumes:
       - seaweed_data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
@@ -95,71 +139,32 @@ services:
       retries: 20
       start_period: 15s
 
+
+  # --- COUCHE BUS D'ÉVÉNEMENTS (REDPANDA) ---
   redpanda:
-    image: redpandadata/redpanda:latest
+    image: docker.redpanda.com/redpandadata/redpanda:latest
+    container_name: redpanda_broker
+    restart: unless-stopped
     command:
       - redpanda
       - start
-      - --smp=1
-      - --memory=1G
-      - --reserve-memory=0M
-      - --overprovisioned
-      - --node-id=0
-      - --check=false
-      - --kafka-addr=PLAINTEXT://0.0.0.0:9092
-      - --advertise-kafka-addr=PLAINTEXT://redpanda:9092
+      - --mode
+      - dev-container
+      - --set redpanda.auto_create_topics_enabled=true
+      - --kafka-addr
+      - internal://0.0.0.0:9092,external://0.0.0.0:19092
+      - --advertise-kafka-addr
+      - internal://redpanda_broker:9092,external://localhost:19092
     ports:
-      - "${KAFKA_PORT:-9094}:9092"
+      - "19092:19092"
     volumes:
       - redpanda_data:/var/lib/redpanda
-    healthcheck:
-      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 15s
-
-  interface:
-    build: *app-build
-    image: y-tioune/app:dev
-    environment: *app-env
-    ports:
-      - "${APP_PORT:-8002}:8000"
-    volumes:
-      - ./storage:/app/storage
-      - ./interface/storage:/app/interface/storage
-    depends_on:
-      postgres:
-        condition: service_healthy
-      arango:
-        condition: service_healthy
-      seaweedfs:
-        condition: service_healthy
-      redpanda:
-        condition: service_healthy
-
-  processing:
-    build: *app-build
-    image: y-tioune/app:dev
-    command: ["python", "-m", "processing.main"]
-    environment: *app-env
-    volumes:
-      - ./storage:/app/storage
-      - ./interface/storage:/app/interface/storage
-    depends_on:
-      postgres:
-        condition: service_healthy
-      arango:
-        condition: service_healthy
-      seaweedfs:
-        condition: service_healthy
-      redpanda:
-        condition: service_healthy
 
 
+# --- VOLUMES NOMMÉS (PERSISTANTS) ---
 volumes:
   postgres_data:
   arango_data:
-  seaweed_data:
+  minio_data:
   redpanda_data:
-
+  flask_storage:

@@ -1,0 +1,42 @@
+<div class="flex w-full justify-between h-[50px] shadow-md fixed top-0 z-50 pr-2 text-center bg-white">
+    <div id="logo" class="w-[100px] h-full">
+        <img src="{{ url_for('main.serve_storage_file', folder='images', filename='logo.jpeg') }}"
+             alt="logo"
+             class="w-full h-full p-1 rounded-md bg-transparent">
+    </div>
+
+    <div class="w-[100%] h-full flex justify-end items-center px-4 gap-4">
+        <a href="{{ url_for('main.index') }}" class="relative font-bold px-2 py-1 text-blue-700 text-[14px] transition-all duration-300 hover:text-blue-900 group">
+            <span>Accueil</span>
+            <span class="absolute bottom-0 left-0 w-0 h-[2px] bg-blue-700 transition-all duration-300 group-hover:w-full"></span>
+        </a>
+
+        {% if session.pseudo %}
+            <a href="{{ url_for('main.dashboard') }}" class="relative font-bold px-2 py-1 text-blue-700 text-[14px] transition-all duration-300 hover:text-blue-900 group">
+                <span>Dashboard</span>
+                <span class="absolute bottom-0 left-0 w-0 h-[2px] bg-blue-700 transition-all duration-300 group-hover:w-full"></span>
+            </a>
+            <div class="flex items-center cursor-pointer text-green-700 wave-pulse">
+                <i class="fa fa-user text-[15px] mr-1"></i>
+                {{ session.get('telephone')}} : {{session.get('pseudo') }}
+            </div>
+
+
+            <a href="{{ url_for('main.logout') }}"
+               title="Déconnexion"
+               class="relative flex items-center justify-center p-2 transition-all duration-300 hover:scale-102 hover:text-red-800 group">
+                <i class="fa fa-sign-out text-[15px]"></i>
+                <span class="absolute bottom-0 left-0 w-0 h-[2px] bg-red-600 transition-all duration-300 group-hover:w-full"></span>
+            </a>
+        {% else %}
+            <a href="{{ url_for('main.login') }}" class="relative font-bold px-2 py-1 text-blue-700 text-[14px] transition-all duration-300 hover:text-blue-900 group">
+                <span>Connexion</span>
+                <span class="absolute bottom-0 left-0 w-0 h-[2px] bg-blue-700 transition-all duration-300 group-hover:w-full"></span>
+            </a>
+            <a href="{{ url_for('main.signup') }}" class="relative font-bold px-2 py-1 text-blue-700 text-[14px] transition-all duration-300 hover:text-blue-900 group">
+                <span>Inscription</span>
+                <span class="absolute bottom-0 left-0 w-0 h-[2px] bg-blue-700 transition-all duration-300 group-hover:w-full"></span>
+            </a>
+        {% endif %}
+    </div>
+</div>

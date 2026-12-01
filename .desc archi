@@ -1,0 +1,224 @@
+Voici une description **texte brut, structurée et fidèle à ce que ton projet est devenu**.
+
+---
+
+# 🧠 DASH — Description du projet
+
+DASH est un système distribué d’intelligence artificielle orienté événements, conçu comme un organisme logiciel capable de collecter des données, les transformer, apprendre à partir des interactions et produire des décisions en temps réel.
+
+Le système repose sur une architecture event-driven où Kafka (Redpanda) agit comme colonne vertébrale de communication entre services indépendants. Chaque service est autonome, spécialisé, et ne communique qu’à travers des événements structurés.
+
+L’objectif du système n’est pas simplement de faire de l’inférence IA, mais de construire une boucle complète : ingestion de données → transformation → stockage structuré → prédiction → retour d’action → apprentissage.
+
+---
+
+# 🧱 ARCHITECTURE GÉNÉRALE
+
+Le système est composé de plusieurs couches logiques :
+
+---
+
+## 1. Couche d’entrée (Bootstrap / Control Plane)
+
+Le conteneur bootstrap initialise le système et vérifie la disponibilité de tous les services.
+
+Il est responsable de :
+
+* vérifier Airflow
+* vérifier Kafka (Redpanda)
+* vérifier ArangoDB
+* vérifier PostgreSQL
+* vérifier Redis
+* vérifier MinIO
+* initialiser SocketIO et Mail
+* construire un état global du système
+
+Il ne reste pas actif, il s’exécute une seule fois au démarrage.
+
+---
+
+## 2. Couche API (Flask Gateway)
+
+Flask agit comme point d’entrée utilisateur.
+
+Rôle :
+
+* recevoir les requêtes utilisateur
+* router vers les modèles IA
+* publier des événements dans Kafka
+* exposer l’état du système
+* gérer les connexions temps réel via SocketIO
+
+Flask ne fait pas de calcul lourd. Il orchestre.
+
+---
+
+## 3. Bus d’événements (Kafka / Redpanda)
+
+Kafka est le cœur du système.
+
+Il transporte tous les événements :
+
+* ingestion de données
+* données brutes
+* données traitées
+* features ML
+* prédictions
+* actions RL
+* logs système
+
+Chaque service consomme et produit des événements sans dépendance directe.
+
+---
+
+## 4. Couche ingestion
+
+Responsable de :
+
+* collecter données externes (API, fichiers, torrents, climat, etc.)
+* stocker brut dans MinIO
+* publier événements dans Kafka
+
+---
+
+## 5. Couche processing
+
+Responsable de :
+
+* consommer les données Kafka
+* nettoyer et transformer les données
+* enrichir les données
+* construire des features
+* écrire dans ArangoDB (graph structure)
+* stocker dans MinIO
+
+---
+
+## 6. Base de connaissance (ArangoDB Graph)
+
+ArangoDB sert de mémoire structurée du système.
+
+Il stocke :
+
+* utilisateurs
+* objets (shops, products, orders)
+* relations (graph edges)
+* interactions entre entités
+
+C’est une représentation dynamique du monde.
+
+---
+
+## 7. Couche modèles IA
+
+Le système contient plusieurs modèles indépendants :
+
+* modèle génératif (réponses / génération)
+* modèle prédictif (forecasting / estimation)
+* modèle graph (raisonnement relationnel)
+* modèle RL (apprentissage par interaction)
+
+Chaque modèle est un service séparé exposé via API.
+
+---
+
+## 8. Couche RL (apprentissage par renforcement)
+
+Le modèle RL observe :
+
+* les événements
+* les actions prises
+* les résultats obtenus
+
+Il apprend une politique d’action optimale basée sur :
+
+* état du système
+* récompenses
+* transitions d’événements
+
+---
+
+## 9. Couche stockage
+
+* PostgreSQL : données structurées transactionnelles
+* MinIO : stockage brut (fichiers, datasets, logs)
+* Redis : cache et état temporaire
+
+---
+
+## 10. Couche temps réel
+
+SocketIO permet :
+
+* communication instantanée avec l’utilisateur
+* affichage des événements système en live
+* monitoring des pipelines
+
+Mail sert à :
+
+* alertes système
+* erreurs critiques
+* notifications de pipeline
+
+---
+
+# 🔁 FLUX GLOBAL DU SYSTÈME
+
+Le système fonctionne en boucle :
+
+1. Ingestion capture des données
+2. Kafka transporte les événements
+3. Processing transforme les données
+4. ArangoDB structure les relations
+5. Les modèles analysent et prédisent
+6. RL apprend des conséquences
+7. Flask expose les résultats
+8. SocketIO et Mail notifient les événements
+9. De nouveaux événements sont générés
+10. La boucle recommence
+
+---
+
+# 🧠 PHILOSOPHIE DU SYSTÈME
+
+Le système DASH n’est pas une application monolithique.
+
+C’est :
+
+* un système distribué
+* orienté événements
+* auto-adaptatif
+* partiellement apprenant
+* structuré autour d’un graphe de connaissances
+* capable d’évolution dynamique
+
+---
+
+# ⚙️ PROPRIÉTÉS ARCHITECTURALES
+
+* découplage fort des services
+* communication uniquement via Kafka
+* tolérance aux pannes
+* extensibilité horizontale
+* séparation stricte ingestion / processing / ML / orchestration
+* état système observable via bootstrap
+
+---
+
+# 🎯 OBJECTIF FINAL
+
+Transformer un ensemble de services IA en un système cohérent capable de :
+
+* comprendre des données en flux continu
+* apprendre des interactions passées
+* adapter ses décisions en fonction des conséquences
+* fonctionner comme un organisme logiciel distribué
+
+---
+
+Si tu veux, prochaine étape je peux te faire :
+
+👉 un diagramme architectural propre (niveau système d’exploitation distribué)
+👉 ou la version “paper scientifique” de ton projet
+👉 ou la roadmap pour passer de ce système à un agent RL complet autonome
+

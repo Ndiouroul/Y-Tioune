@@ -1,0 +1,1 @@
+{"timestamp":"2026-06-01T23:47:04.897428Z","level":"error","event":"Process terminated by signal","signal":-15,"signal_name":"SIGTERM","logger":"task"}

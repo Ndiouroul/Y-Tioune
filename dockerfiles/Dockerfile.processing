@@ -1,0 +1,38 @@
+FROM python:3.12-slim
+
+# ENV Python propre
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Workdir
+WORKDIR /app
+
+# Dépendances système (data processing / parsing / perf)
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    git \
+    libglib2.0-0 \
+    libxml2 \
+    libxslt1.1 \
+    ffmpeg \
+    libffi-dev \
+    libssl-dev \
+    pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
+# Requirements
+
+COPY requirements/processing.txt /app/processing.txt
+
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r processing.txt
+
+# Code source
+COPY . /app
+
+# Python path
+ENV PYTHONPATH=/app
+
+# Commande par défaut
+CMD ["python", "processing/main_processing.py"]

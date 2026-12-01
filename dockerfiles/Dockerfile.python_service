@@ -1,0 +1,29 @@
+FROM python:3.12-slim
+
+# Empêche les fichiers .pyc et force logs propres
+ENV PYTHONDONTWRITEBYTECODE=1
+ENV PYTHONUNBUFFERED=1
+
+# Dossier de travail
+WORKDIR /app
+
+# Dépendances système minimales (utile pour scraping, crypto, etc.)
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    curl \
+    git \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copier requirements en premier (cache Docker optimisé)
+
+COPY requirements/python_service.txt /app/python_service.txt
+
+# Installer dépendances Python
+RUN pip install --no-cache-dir --upgrade pip && \
+    pip install --no-cache-dir -r python_service.txt
+
+# Copier le code source
+COPY . /app
+
+# Par défaut (peut être override dans docker-compose)
+CMD ["python", "main.py"]
