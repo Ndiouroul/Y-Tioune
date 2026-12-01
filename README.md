@@ -1,98 +1,378 @@
-# y-tioune — démarrage local (reconstruction)
+# Maison d'incubation
 
-> ⚠️ **Configuration déduite de l'arborescence.** Les fichiers source étaient
-> absents. Les noms de modules, collections ArangoDB, buckets SeaweedFS et
-> topics Kafka restent à confirmer.
+> Plateforme de gestion d'activité de vente et de distribution, avec système de prêts de produits à paliers.
 
-## Ce que le projet contient
+<!-- Emplacement réservé pour le logo -->
+<p align="center">
+  <img src="docs/assets/logo.png" alt="Logo Maison d'incubation" width="160" />
+</p>
 
-- `bootstrap/` : bootstrap cœur (config, factory, init_bootstrap)
-- `interface/` : application Flask (api_v1, routes, templates, security)
-- `interface/bootstrap/` : second bootstrap, propre à l'interface web
-- `processing/` : worker de traitement
-- `migrations/` : migrations de base de données
-- `libs/contracts/` + `contrats/` : contrats d'API et d'événements
+**Thème visuel :** une nuance de vert (teinte exacte à définir).
+**Stack :** Python · Flask · architecture hexagonale · PostgreSQL · ArangoDB · SeaweedFS · Docker.
 
-## Bases de données
+---
 
-| Service | Rôle | Port hôte |
+## Table des matières
+
+1. [Présentation](#1-présentation)
+2. [Acteurs et rôles](#2-acteurs-et-rôles)
+3. [Droits d'accès par rôle](#3-droits-daccès-par-rôle)
+4. [Points de vente](#4-points-de-vente)
+5. [Clients](#5-clients)
+6. [Système de prêts](#6-système-de-prêts)
+7. [Niveau de confiance](#7-niveau-de-confiance)
+8. [Tableau de bord et analyses](#8-tableau-de-bord-et-analyses)
+9. [Architecture et stack technique](#9-architecture-et-stack-technique)
+10. [Design et identité visuelle](#10-design-et-identité-visuelle)
+11. [Installation et lancement](#11-installation-et-lancement)
+12. [Points restant à définir](#12-points-restant-à-définir)
+
+---
+
+## 1. Présentation
+
+**Maison d'incubation** est un site web de gestion d'activité de vente et de distribution. Il met en relation :
+
+- des **points de vente**,
+- des **responsables de points**,
+- des **agents de terrain**,
+- des **produits**,
+- des **clients**,
+- une équipe de **RH** et un **administrateur** qui pilotent l'ensemble.
+
+Le système permet notamment :
+
+- de gérer le stock global et les inventaires par point de vente ;
+- d'enregistrer les ventes et les prêts de produits ;
+- de suivre les paiements et le respect des délais ;
+- de gérer automatiquement le **palier** de chaque client (de 15 000 F à 150 000 F) selon son comportement de paiement ;
+- de limiter le volume total de prêts accordés à **un cinquième de l'actif global** ;
+- de suivre le recrutement, la formation, l'intégration et l'évaluation du personnel de terrain ;
+- de fournir des données socio-économiques sur la consommation à des comptes de consultation dédiés, avec export.
+
+---
+
+## 2. Acteurs et rôles
+
+Le système comporte **quatre niveaux de responsabilité** et un type de compte de consultation, avec un **découpage strict** des responsabilités et des droits d'accès.
+
+| Niveau | Rôle | Description |
 |---|---|---|
-| PostgreSQL | transactions et données relationnelles | `5434` |
-| ArangoDB | graphe métier (collections + arêtes) | `8531` |
-| SeaweedFS (S3) | images, documents, médias | `8335` |
-| Application | API / interface web | `5003` |
-| Redpanda | événements de domaine | `9094` |
+| 1 | **Admin** | Accès à tout. Seul à pouvoir recruter un RH. Seul à pouvoir réhabiliter un client bloqué. |
+| 2 | **RH** | Gère le stock global, la comptabilité, le recrutement, la formation, etc. |
+| 3 | **Responsable de point** | Gère un point de vente : ventes, prêts, paiements. |
+| 4 | **Agent de terrain** | Inscrit les nouveaux clients et valide leur compte. |
+| - | **Extra** (3 comptes maximum) | Consulte et exporte les données socio-économiques. |
 
-## Fichiers ajoutés
+À ces rôles s'ajoutent les **clients**, qui ont un compte mais ne font pas partie du personnel.
+
+### Chaîne de recrutement
 
 ```
-Y-Tioune/
-├── docker-compose.yml          # PostgreSQL + ArangoDB + SeaweedFS + Redpanda + application
-├── dockerfiles/
-│   └── Dockerfile              # image Python 3.12, requirements/prod.txt
-├── requirements/
-│   ├── base.txt                # socle commun (SQLAlchemy, Arango, boto3, Kafka, ...)
-│   └── prod.txt                # -r base.txt
-├── .env.example
-├── .dockerignore
-├── seaweedfs-s3.json           # identifiants S3 de développement
-└── README.md
+Admin ──recrute──▶ RH ──recrutent──▶ Responsables de points
+                                 └──▶ Agents de terrain
 ```
 
-## Démarrage
+- Seul l'**admin** peut recruter un **RH**.
+- Les **RH** gèrent le recrutement, la formation, l'intégration sur le terrain et l'évaluation des **responsables de points** et des **agents de terrain**.
+
+---
+
+## 3. Droits d'accès par rôle
+
+### Admin
+- Accès complet à toutes les fonctionnalités et à toutes les données.
+- Recrutement des RH.
+- **Réhabilitation des clients bloqués** (voir [6.6](#66-client-bloqué-et-réhabilitation)).
+
+### RH
+- Suivi du **stock global**.
+- Suivi de la **comptabilité**.
+- Suivi de la **cohérence** des données.
+- Suivi des **inventaires** sur les points de vente.
+- Suivi des **travaux des agents et des responsables**.
+- Recrutement, formation, intégration sur le terrain et évaluation des responsables de points et des agents de terrain.
+- Accès à un **tableau de bord** de synthèse.
+
+### Responsable de point
+- Effectuer une **vente**.
+- **Accepter un prêt**, dans les limites du profil du client (voir [6.7](#67-conditions-pour-accorder-un-prêt)).
+- Accéder aux **produits** de son point.
+- Accéder aux **clients**.
+- **Valider les paiements** (enregistrer les versements des clients).
+
+### Agent de terrain
+Droits volontairement limités :
+- **Ajouter un nouveau client**.
+- **Renseigner ses informations**.
+- **Valider le compte** du client.
+
+### Compte Extra
+- **Maximum trois comptes** dans le système.
+- Consultation des informations socio-économiques (voir [section 8](#8-tableau-de-bord-et-analyses)).
+- **Export** des données et des rapports.
+
+---
+
+## 4. Points de vente
+
+- Un point de vente est **créé** dans le système.
+- Une fois créé, il doit être **lié** :
+  - à un **responsable de point** ;
+  - à des **produits**.
+- Chaque point dispose d'un **inventaire** suivi par les RH.
+- Les clients empruntent des produits **disponibles dans les points de vente**.
+
+---
+
+## 5. Clients
+
+### Comptes clients
+Les clients ont **un compte**. L'inscription **ne se fait pas librement** : elle n'est pas ouverte à tout le monde.
+
+### Inscription
+**Seuls les agents de terrain** peuvent inscrire un nouveau client. Informations à renseigner :
+
+| Champ | Détail |
+|---|---|
+| Nom | |
+| Prénom | |
+| Adresse | |
+| Photo de profil | Stockée sur SeaweedFS |
+| Photo de carte d'identité | Stockée sur SeaweedFS |
+
+Le compte est ensuite **validé** par l'agent de terrain. Un nouveau client démarre au **palier 0**.
+
+> **Données sensibles :** les photos de carte d'identité sont des données personnelles sensibles. Leur accès doit être strictement restreint aux rôles qui en ont besoin, et leur stockage et leur transport doivent être protégés.
+
+---
+
+## 6. Système de prêts
+
+### 6.1 Principe
+
+Les clients peuvent **emprunter des produits** disponibles dans les points de vente. Le montant d'un prêt est exprimé en francs (F) et plafonné selon le **palier** du client.
+
+- Un client ne peut avoir **qu'un seul prêt en cours** à la fois.
+- Le **plafond de son palier** s'applique à ce prêt.
+- Le montant d'un prêt ne dépasse **jamais 150 000 F**.
+
+### 6.2 Les paliers
+
+| Palier | Plafond du prêt | Remarque |
+|---|---|---|
+| **-1** | Aucun prêt | Client **bloqué** |
+| **0** | 15 000 F | Palier de départ d'un nouveau client |
+| **1** | 30 000 F | |
+| **2** | 50 000 F | |
+| **3** | 75 000 F | |
+| **4** | 100 000 F | |
+| **5** | 150 000 F | Palier maximum |
+
+### 6.3 Délai et remboursement
+
+- Le délai de remboursement est de **15 jours**, à compter de la **date de l'accord du prêt** (acceptation par le responsable de point).
+- Une **marge de 3 jours** est tolérée, soit un maximum de **18 jours**.
+- Le remboursement se fait en **plusieurs versements, libres** : le client paie le montant qu'il veut, à la date qu'il veut, ou règle tout en une seule fois. Le prêt doit être soldé dans le délai.
+- Les versements sont enregistrés par le responsable de point (validation des paiements).
+
+### 6.4 Progression de palier
+
+- Un client monte d'un palier après **trois prêts consécutifs en règle**, c'est-à-dire soldés dans le délai de **15 jours**.
+- La règle est **identique à chaque palier**.
+- **Tout retard remet le compteur à zéro**, y compris un paiement dans la marge de 3 jours.
+
+### 6.5 Retards : chronologie depuis l'accord du prêt
+
+| Jour | Situation | Effet |
+|---|---|---|
+| 1 à 15 | En règle | Le prêt compte pour la progression |
+| 16 à 18 | Marge de tolérance | Pas de rétrogradation. Si le prêt est soldé dans la marge : le client **garde son palier** mais le **compteur repart à 0** |
+| Dès le jour 19 | Impayé hors délai | **Rétrogradation d'un palier** |
+| Chaque semaine ensuite | Toujours impayé | **Un palier de moins**, jusqu'au palier 0 |
+| Un mois après l'arrivée au palier 0, sans paiement | Impayé prolongé | **Palier -1 : client bloqué** |
+
+**Exemple : client au palier 5 qui ne paie pas**
+
+| Jour (depuis l'accord) | Palier |
+|---|---|
+| 19 | 4 |
+| 26 | 3 |
+| 33 | 2 |
+| 40 | 1 |
+| 47 | 0 |
+| 77 (un mois plus tard) | -1 : bloqué |
+
+### 6.6 Client bloqué et réhabilitation
+
+- Au palier **-1**, le client **n'a plus le droit de contracter un prêt**.
+- Seul l'**admin** peut le **réhabiliter**, et **uniquement après que le client a soldé sa dette**.
+- Un client réhabilité **repart au palier 0**.
+
+### 6.7 Conditions pour accorder un prêt
+
+Le responsable de point accepte un prêt **uniquement si** :
+
+1. le client n'est **pas bloqué** (palier 0 à 5) ;
+2. le client n'a **aucun prêt en cours** ;
+3. le montant demandé ne dépasse pas le **plafond de son palier** ;
+4. les produits sont **disponibles** dans le point ;
+5. la **limite globale** est respectée (voir 6.8).
+
+### 6.8 Limite globale du volume de prêts
+
+Le volume de prêts accordés est limité par l'**actif global** de l'activité :
+
+```
+actif global   = valeur du stock (au prix d'achat) + prêts en cours + liquidités restantes
+plafond global = actif global / 5
+```
+
+Un nouveau prêt n'est accordé que si :
+
+```
+prêts en cours + montant du nouveau prêt  ≤  plafond global
+```
+
+Une fois ce plafond atteint, **aucun nouveau prêt** n'est accordé. La place se libère au fil des remboursements. Le système doit donc **estimer en continu** la valeur du stock, la somme des prêts en cours et le montant des liquidités.
+
+### 6.9 Traitement automatique (conséquence technique)
+
+Les rétrogradations hebdomadaires et le passage au palier -1 dépendent du temps qui passe, et non d'une action d'un utilisateur. Le système doit donc comporter un **traitement planifié** (par exemple quotidien) qui parcourt les prêts impayés et applique les règles de la section 6.5. Les règles elles-mêmes restent dans le domaine, indépendantes de l'outil de planification.
+
+---
+
+## 7. Niveau de confiance
+
+Le niveau de confiance d'un client repose sur trois éléments :
+
+- son **palier** (0 à 5) ;
+- son **compteur de prêts consécutifs en règle** (0 à 3) ;
+- son **blocage** éventuel (palier -1).
+
+L'**assiduité** désigne le respect des délais de paiement : ce n'est pas un critère distinct.
+
+---
+
+## 8. Tableau de bord et analyses
+
+### Tableau de bord RH
+Vue de synthèse pour le suivi du stock global, de la comptabilité, de la cohérence, des inventaires par point et du travail des agents et responsables.
+
+### Analyses socio-économiques (comptes Extra)
+Les trois comptes Extra au maximum accèdent à des indicateurs tels que :
+
+- le **pourcentage de personnes** achetant chaque produit, **par denrée** ;
+- ces mêmes indicateurs **par semaine** et **par mois** ;
+- le **besoin** sur chaque produit ;
+- la **consommation par produit** ;
+- d'autres indicateurs socio-économiques à préciser.
+
+Ces comptes peuvent **exporter** les données et les rapports.
+
+---
+
+## 9. Architecture et stack technique
+
+### 9.1 Stack
+
+| Composant | Choix |
+|---|---|
+| Langage | **Python** |
+| Interface et point d'entrée | **Flask** (un seul service) |
+| Architecture | **Hexagonale** (ports et adaptateurs) |
+| Base relationnelle | **PostgreSQL** |
+| Base de graphes | **ArangoDB** |
+| Stockage de fichiers | **SeaweedFS** |
+| Conteneurisation | **Docker** |
+
+Un **bootstrap** existe déjà : il initialise Flask, les conteneurs et Docker. Il reste à implémenter les fonctionnalités.
+
+### 9.2 Un seul service, architecture hexagonale
+
+L'application Flask sert à la fois l'interface et la logique. Flask n'est qu'un **adaptateur d'entrée** : le domaine et les cas d'usage ne dépendent ni de Flask, ni des bases de données.
+
+```
+        Adaptateurs d'entrée                      Adaptateurs de sortie
+   ┌──────────────────────────┐            ┌──────────────────────────────┐
+   │ Flask (pages, formulaires)│            │ PostgreSQL (dépôts)           │
+   │ Traitement planifié       │            │ ArangoDB (relations, analyses)│
+   └────────────┬─────────────┘            │ SeaweedFS (fichiers)          │
+                │                          └───────────────▲──────────────┘
+                ▼                                          │
+        Ports d'entrée ──▶  CAS D'USAGE  ──▶ DOMAINE ──▶ Ports de sortie
+                       (inscrire un client,   (paliers, délais,
+                        accorder un prêt,      plafond global,
+                        enregistrer un paiement) rétrogradations)
+```
+
+### 9.3 Répartition des données
+
+| Stockage | Contenu |
+|---|---|
+| **PostgreSQL** | Données structurées et transactionnelles : comptes, points de vente, produits, stock, ventes, **prêts, paliers, compteurs, paiements** |
+| **ArangoDB** | **Relations** entre acteurs (recrutement, rattachement des points, suivi des clients) et **analyses socio-économiques** des comptes Extra |
+| **SeaweedFS** | Photos de profil et de carte d'identité |
+
+### 9.4 Organisation du code (proposition, à adapter au bootstrap)
+
+```
+src/
+├── domain/              # règles métier pures : paliers, délais, plafond global
+│   ├── clients/
+│   ├── prets/
+│   ├── points_de_vente/
+│   └── ...
+├── application/         # cas d'usage et ports (interfaces)
+└── adapters/
+    ├── in/
+    │   ├── web/         # Flask : routes, templates
+    │   └── planifie/    # traitement planifié des retards
+    └── out/
+        ├── postgres/
+        ├── arango/
+        └── seaweedfs/
+tests/
+```
+
+Les règles de la section 6 vivent dans `domain/prets/` sous forme de fonctions pures, testables sans base de données.
+
+---
+
+## 10. Design et identité visuelle
+
+- **Nom :** Maison d'incubation
+- **Couleur principale :** une nuance de **vert** (teinte exacte à définir)
+- **Logo :** emplacement réservé, à fournir (`docs/assets/logo.png`)
+
+---
+
+## 11. Installation et lancement
+
+> Cette section sera complétée à partir du bootstrap existant.
 
 ```bash
-cd Y-Tioune
-cp .env.example .env
-docker compose up -d --build
+# Cloner le dépôt
+git clone <url-du-depot>
+cd maison-d-incubation
+
+# Configuration : variables d'environnement, accès aux bases, SeaweedFS (à compléter)
+
+# Lancement des conteneurs (à adapter à ton bootstrap)
+docker compose up --build
 ```
 
-Vérifications :
+---
 
-```bash
-docker compose ps
-curl http://localhost:8002/health
-docker compose logs -f interface
-```
+## 12. Points restant à définir
 
-Arrêt :
-
-```bash
-docker compose down          # conserve les volumes
-docker compose down -v       # supprime les données locales
-```
-
-## Bootstrap
-
-Le module `bootstrap/` initialise, dans cet ordre :
-
-1. attente de PostgreSQL, ArangoDB et SeaweedFS ;
-2. migrations PostgreSQL (Alembic si `alembic.ini`, sinon scripts SQL) ;
-3. base, collections et graphe ArangoDB ;
-4. buckets SeaweedFS ;
-5. topics Kafka (si `TOPICS` est renseigné) ;
-6. fabrique de sessions SQLAlchemy.
-
-Le point d'entrée appelle `initialize()` au démarrage. En cas d'échec, le
-démarrage reste tolérant sauf si `BOOTSTRAP_STRICT=true`.
-
-## Hypothèses à confirmer
-
-- Le graphe ArangoDB `contrats` et ses collections sont des hypothèses.
-- `migrations/` est copié dans l'image mais Alembic n'est pas encore branché.
-- Les dépendances `PyJWT` et `bcrypt` sont déduites de `interface/security/`.
-
-## Identifiants de développement
-
-- PostgreSQL : `cons` / `cons` ; SeaweedFS : `cons` / `cons-secret`.
-- Ces valeurs sont dupliquées dans `docker-compose.yml`, `.env.example` et
-  `seaweedfs-s3.json` : les modifier ensemble.
-- Si `POSTGRES_PASSWORD` change, mettre aussi `POSTGRES_DSN` à jour.
-
-## État attendu aujourd'hui
-
-- PostgreSQL, ArangoDB, SeaweedFS et Redpanda démarrent.
-- L'application et le worker démarrent avec un point d'entrée **placeholder**
-  (`/health` seulement).
-- Les collections, buckets et topics réels ne seront créés qu'après
-  confirmation des noms et raccordement du vrai code métier.
+- **Design** : teinte de vert, logo et identité visuelle définitive.
+- **Installation et déploiement** : à documenter à partir du bootstrap.
+- **Retour de palier après rétrogradation** : un client rétrogradé remonte-t-il uniquement par la règle des trois prêts consécutifs (hypothèse actuelle), ou peut-il retrouver son palier d'origine autrement ?
+- **Ventes** : règles de la vente simple (hors prêt) : paiement comptant ou non, remises.
+- **Liquidités** : comment le montant des liquidités restantes est-il saisi et mis à jour ?
+- **Stock** : mouvements entre le stock global et les points de vente, et alimentation des inventaires.
+- **Indicateurs socio-économiques** : liste exacte et formats d'export.
+- **Alertes et notifications** : retards, plafond global proche, blocage d'un client.
+- **Recrutement, formation et évaluation** : déroulement détaillé du suivi du personnel par les RH.
+- **Pièces d'identité** : durée de conservation et règles d'accès précises.

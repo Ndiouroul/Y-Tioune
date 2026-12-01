@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Maison d'Incubation - Tableau de Bord RH</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 2rem; background: #f4f6f8; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .card { background: white; padding: 1.5rem; margin: 1rem 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+        .grid { display: grid; gap: 1.5rem; }
+        .grid-2 { grid-template-columns: 1fr 1fr; }
+        .grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+        .h3 { margin-top: 0; }
+        .badge { display: inline-block; padding: 0.2rem 0.5rem; border-radius: 4px; font-size: 0.7rem; text-transform: uppercase; }
+        .badge-admin { background: #dc3545; color: white; }
+        .badge-rh { background: #6c757d; color: white; }
+        .badge-resp { background: #28a745; color: white; }
+        .badge-agent { background: #17a2b8; color: white; }
+        .badge-extra { background: #ffc107; color: #212529; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🏠 Tableau de Bord RH</h1>
+        
+        <p>Connecté en tant que : <span class="badge {% if est_admin %}badge-admin{% elif role == 'RH' %}badge-rh{% elif role == 'Responsable' %}badge-resp{% elif role == 'Agent' %}badge-agent{% else %}badge-extra{% endif %}">
+            {{ role|title }}</span></p>
+        
+        {% if est_admin %}
+            <div class="grid">
+                <div class="card">
+                    <h3 class="h3">Gestion Clients</h3>
+                    <p>Nombre total de clients : 42</p>
+                    <p>Clients bloqués : 5</p>
+                    <p>Nouveaux clients ce mois : 3</p>
+                </div>
+                <div class="card">
+                    <h3 class="h3">Prêts en Cours</h3>
+                    <p>Total prêts actifs : 18</p>
+                    <p>Montant total prêté : 2 450 000 F</p>
+                    <p>Taux de remboursement : 73%</p>
+                </div>
+            </div>
+            
+            <div class="grid">
+                <div class="card">
+                    <h3 class="h3">Progression des Paliers</h3>
+                    <p>Clients au palier 0 : 24</p>
+                    <p>Clients palier 1-5 : 17</p>
+                    <p>Promotions ce mois : 2</p>
+                </div>
+                <div class="card">
+                    <h3 class="h3">Stock & Actif</h3>
+                    <p>Valeur stock : 5 200 000 F</p>
+                    <p>Plafond global (actif/5) : 1 040 000 F</p>
+                    <p>Prêts en cours : 2 450 000 F</p>
+                </div>
+            </div>
+            
+            <a href="{{ url_for('client_bloquer') }}" class="btn" style="margin-top: 1rem;">Gérer Clients Bloqués</a>
+        {% elif role == 'RH' %}
+            <div class="card">
+                <h3>Synthèse de Activité</h3>
+                <p>Votre tableau de bord RH inclut : suivi du stock, comptabilité, cohérence des données, inventaires par point et travail des agents.</p>
+            </div>
+        {% elif role == 'Responsable de point' %}
+            <div class="card">
+                <h3>Point de Vente</h3>
+                <p>Gérer ventes, prêts, paiements, et accorder des prêts dans les limites du profil client.</p>
+            </div>
+        {% elif role == 'Agent de terrain' %}
+            <div class="card">
+                <h3>Agent de Terrain</h3>
+                <p>Inscrire nouveaux clients, renseigner informations, valider comptes.</p>
+            </div>
+        {% else %}
+            <div class="card">
+                <h3>Bienvenue</h3>
+                <p>Veuillez vous connecter pour accéder au tableau de bord.</p>
+            </div>
+        {% endif %}
+    </div>
+</body>
+</html>

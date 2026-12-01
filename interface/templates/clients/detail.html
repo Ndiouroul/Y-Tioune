@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Maison d'Incubation - Détail Client</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 2rem; }
+        .card { border: 1px solid #ddd; padding: 1.5rem; margin: 1rem 0; border-radius: 4px; }
+        .palier-bloque { border-left: 4px solid #dc3545; }
+        .palier-normal { border-left: 4px solid #28a745; }
+        .table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
+        .table th, .table td { border: 1px solid #ccc; padding: 0.5rem; text-align: left; }
+        .table th { background: #f8f9fa; }
+    </style>
+</head>
+<body>
+    <h1>Détail Client {{ client_id }}</h1>
+    
+    {% set infos = infos %}
+    
+    <div class="card palier-normal">
+        <h3>Profil Client</h3>
+        <p><strong>Nom :</strong> {{ infos.nom }} {{ infos.prenom }}</p>
+        <p><strong>Adresse :</strong> {{ infos.adresse }}</p>
+        <p><strong>Date inscription :</strong> {{ infos.date_inscription }}</p>
+        
+        <p><strong>Palier actuel :</strong> <span class="badge badge-ok">{{ infos.palier }}</span></p>
+        <p><strong>Plafond max :</strong> {{ infos.plafond_max_f }} F</p>
+        <p><strong>État :</strong> {{ infos.etat }}</p>
+        
+        {% if infos.a_pret_en_cours %}
+            <p><strong>Prêt en cours :</strong> Oui</p>
+            <p><strong>Montant emprunté :</strong> {{ pret_emprunte if 'pret_emprunte' in infos else 'N/A' }} F</p>
+        {% endif %}
+        
+        <p><strong>Consecutifs en règle :</strong> {{ infos.compte_rds_consecutifs }}</p>
+    </div>
+    
+    <hr>
+    
+    <div class="card">
+        <h3>Historique de Progression</h3>
+        <table class="table">
+            <thead>
+                <tr><th>Palier</th><th>Plafond (F)</th><th>Action</th></tr>
+            </thead>
+            <tbody>
+                {% for palier_data in palier_info %}
+                    <tr>
+                        <td>{{ palier_data.valeur }}</td>
+                        <td>{{ palier_data.plafond_francs|default('N/A') }}</td>
+                        <td>{{ palier_data.libelle }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    
+    {% if infos.a_pret_en_cours %}
+        <hr>
+        <div class="card palier-bloque">
+            <h3>Prêt en Cours</h3>
+            <p><strong>Date contrat :</strong> {{ pret_contrat if 'pret_contrat' in pret else 'N/A' }}</p>
+            <p><strong>Date échéance :</strong> {{ pret_echeance if 'pret_echeance' in pret else 'N/A' }}</p>
+            <p><strong>Montant restant :</strong> {{ pret_restant if 'pret_restant' in pret else 'N/A' }} F</p>
+            <p><strong>Dernier paiement :</strong> {{ dernier_paiement if 'dernier_paiement' in pret else 'Non enregistré' }}</p>
+        </div>
+    {% endif %}
+</body>
+</html>
