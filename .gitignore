@@ -27,3 +27,7 @@ node_modules/.cache/
 *.db-wal
 *.sqlite
 *.sqlite3
+
+# Database files (SQLite sidecars)
+*.db-shm
+*.db-wal

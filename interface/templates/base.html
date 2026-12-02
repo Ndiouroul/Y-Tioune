@@ -9,7 +9,8 @@
 <body>
     <header class="topbar">
         <a class="brand" href="{{ url_for('index') }}">
-            <span class="logo">Y</span> Maison d'incubation
+            <img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Y-Tioune Logo" width="30" height="30" style="border-radius:8px; object-fit:cover;">
+            Maison d'incubation
         </a>
         {% if current_user %}
         <nav class="nav">
