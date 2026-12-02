@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Facture {{ facture.reference or facture.id }}{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>Facture {{ facture.reference or ('#' ~ facture.id) }}</h1>
+        <p class="subtitle">{{ facture.fournisseur }} · {{ facture.date_facture }}</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('factures_list') }}">Retour</a>
+</div>
+
+<div class="card">
+    <div class="grid grid-3">
+        <div class="kpi"><span class="label">Montant total</span>
+            <span class="value">{{ "{:,}".format(facture.montant_total).replace(',', ' ') }} F</span></div>
+        <div class="kpi"><span class="label">Lignes</span>
+            <span class="value">{{ facture.lignes|length }}</span></div>
+        <div class="kpi"><span class="label">Statut</span>
+            <span class="value">{{ facture.statut }}</span></div>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Décomposition en unités de base</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Désignation</th><th>Conditionnement</th><th>Colis</th>
+                <th>Contenu</th><th>Quantité base</th><th>Prix achat unitaire</th>
+                <th>Prix vente unitaire</th><th>Coût total</th></tr></thead>
+            <tbody>
+            {% for ligne in facture.lignes %}
+            <tr>
+                <td>{{ ligne.designation }}</td>
+                <td>{{ ligne.conditionnement }}</td>
+                <td>{{ ligne.nombre_colis }}</td>
+                <td>{{ ligne.contenu_par_colis }} {{ ligne.unite_base }}</td>
+                <td>{{ ligne.quantite_base }} {{ ligne.unite_base }}</td>
+                <td>{{ "{:,}".format(ligne.prix_unitaire_achat).replace(',', ' ') }} F</td>
+                <td>{{ "{:,}".format(ligne.prix_unitaire_vente).replace(',', ' ') }} F</td>
+                <td>{{ "{:,}".format(ligne.cout_total).replace(',', ' ') }} F</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <p class="help">Le catalogue client est mis à jour avec les prix unitaires calculés,
+    et le stock global augmente du nombre de colis reçus.</p>
+</div>
+{% endblock %}

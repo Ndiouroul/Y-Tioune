@@ -13,6 +13,7 @@ Flask-Limiter
 Flask-Mail
 flask-socketio
 psycopg2-binary
+SQLAlchemy>=2.0,<3
 python-arango
 pydantic
 boto3

@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+{% block title %}Tableau de bord{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>Tableau de bord</h1>
+        <p class="subtitle">Bonjour {{ current_user.nom_complet }} — {{ role_label(current_user.role) }}.</p>
+    </div>
+    {% if current_user.role == 'admin' %}
+    <form method="post" action="{{ url_for('tache_retards') }}" class="inline">
+        <button class="btn secondary" type="submit">Traiter les retards maintenant</button>
+    </form>
+    {% endif %}
+</div>
+
+{% if current_user.role in ['admin', 'rh'] %}
+<div class="grid grid-4">
+    <div class="card kpi"><span class="label">Clients</span><span class="value">{{ stats.clients_total }}</span>
+        <span class="hint">{{ stats.clients_valides }} validés · {{ stats.clients_en_attente }} en attente</span></div>
+    <div class="card kpi"><span class="label">Clients bloqués</span><span class="value">{{ stats.clients_bloques }}</span>
+        <span class="hint">palier -1</span></div>
+    <div class="card kpi"><span class="label">Prêts actifs</span><span class="value">{{ stats.prets_actifs }}</span>
+        <span class="hint">{{ stats.prets_retard }} en retard</span></div>
+    <div class="card kpi"><span class="label">Encours restant</span><span class="value">{{ "{:,}".format(stats.montant_restant).replace(',', ' ') }} F</span>
+        <span class="hint">{{ "{:,}".format(stats.montant_rembourse).replace(',', ' ') }} F remboursés</span></div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h2>Actif global et plafond</h2>
+        <table>
+            <tr><th>Valeur du stock</th><td class="right">{{ "{:,}".format(situation.valeur_stock).replace(',', ' ') }} F</td></tr>
+            <tr><th>Prêts en cours</th><td class="right">{{ "{:,}".format(situation.prets_en_cours).replace(',', ' ') }} F</td></tr>
+            <tr><th>Liquidités</th><td class="right">{{ "{:,}".format(situation.liquidites).replace(',', ' ') }} F</td></tr>
+            <tr><th>Actif global</th><td class="right"><strong>{{ "{:,}".format(situation.actif_global).replace(',', ' ') }} F</strong></td></tr>
+            <tr><th>Plafond global (actif / 5)</th><td class="right"><strong>{{ "{:,}".format(situation.plafond_global).replace(',', ' ') }} F</strong></td></tr>
+            <tr><th>Marge de prêt disponible</th><td class="right">{{ "{:,}".format(situation.marge_disponible).replace(',', ' ') }} F</td></tr>
+        </table>
+    </div>
+    <div class="card">
+        <h2>Répartition des paliers</h2>
+        {% if stats.paliers %}
+        <table>
+            <thead><tr><th>Palier</th><th>Plafond</th><th>Clients</th></tr></thead>
+            <tbody>
+            {% for palier, nombre in stats.paliers.items() %}
+                <tr>
+                    <td>{{ palier }}</td>
+                    <td>{% if palier == -1 %}—{% else %}{{ "{:,}".format(plafonds.get(palier, 0)).replace(',', ' ') }} F{% endif %}</td>
+                    <td>{{ nombre }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="empty">Aucun client.</p>{% endif %}
+    </div>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h2>Derniers prêts</h2>
+        {% if stats.derniers_prets %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>Client</th><th>Montant</th><th>Statut</th></tr></thead>
+            <tbody>
+            {% for pret in stats.derniers_prets %}
+                <tr>
+                    <td><a href="{{ url_for('pret_detail', pret_id=pret.id) }}">{{ pret.client.nom_complet }}</a></td>
+                    <td>{{ "{:,}".format(pret.montant).replace(',', ' ') }} F</td>
+                    <td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}<p class="empty">Aucun prêt.</p>{% endif %}
+    </div>
+    <div class="card">
+        <h2>Points de vente</h2>
+        {% if stats.points %}
+        <table>
+            <thead><tr><th>Point</th><th>Responsable</th><th>Réf. produits</th></tr></thead>
+            <tbody>
+            {% for point in stats.points %}
+                <tr>
+                    <td>{{ point.nom }}</td>
+                    <td>{{ point.responsable.nom_complet if point.responsable else '—' }}</td>
+                    <td>{{ stats.inventaires[point.id]|length }}</td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="empty">Aucun point.</p>{% endif %}
+    </div>
+</div>
+
+{% elif current_user.role == 'responsable' %}
+<div class="grid grid-3">
+    <div class="card kpi"><span class="label">Clients du point</span><span class="value">{{ stats.clients_total }}</span></div>
+    <div class="card kpi"><span class="label">Prêts actifs</span><span class="value">{{ stats.prets_actifs }}</span>
+        <span class="hint">{{ stats.prets_retard }} en retard</span></div>
+    <div class="card kpi"><span class="label">Encours restant</span><span class="value">{{ "{:,}".format(stats.montant_restant).replace(',', ' ') }} F</span></div>
+</div>
+<div class="grid grid-2">
+    <div class="card">
+        <h2>Mes points</h2>
+        <table>
+            <thead><tr><th>Point</th><th>Produits</th><th>Stock</th></tr></thead>
+            <tbody>
+            {% for point in stats.points %}
+            <tr><td>{{ point.nom }}</td><td>{{ stats.inventaires[point.id]|length }}</td>
+            <td>{{ stats.inventaires[point.id]|sum(attribute='quantite') }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        <div class="flex mt">
+            <a class="btn" href="{{ url_for('prets_accorder') }}">Accorder un prêt</a>
+            <a class="btn secondary" href="{{ url_for('ventes_list') }}">Enregistrer une vente</a>
+        </div>
+    </div>
+    <div class="card">
+        <h2>Prêts à suivre</h2>
+        {% if stats.derniers_prets %}
+        <table>
+            <thead><tr><th>Client</th><th>Restant</th><th>Statut</th></tr></thead>
+            <tbody>
+            {% for pret in stats.derniers_prets %}
+            <tr><td><a href="{{ url_for('pret_detail', pret_id=pret.id) }}">{{ pret.client.nom_complet }}</a></td>
+            <td>{{ "{:,}".format(pret.montant_restant).replace(',', ' ') }} F</td>
+            <td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+        {% else %}<p class="empty">Aucun prêt.</p>{% endif %}
+    </div>
+</div>
+
+{% elif current_user.role == 'agent' %}
+<div class="grid grid-3">
+    <div class="card kpi"><span class="label">Mes clients</span><span class="value">{{ stats.clients_total }}</span></div>
+    <div class="card kpi"><span class="label">Validés</span><span class="value">{{ stats.clients_valides }}</span></div>
+    <div class="card kpi"><span class="label">À valider</span><span class="value">{{ stats.clients_en_attente }}</span></div>
+</div>
+<div class="card">
+    <div class="flex between">
+        <h2>Clients récents</h2>
+        <a class="btn" href="{{ url_for('clients_inscrire') }}">Inscrire un client</a>
+    </div>
+    {% if stats.clients_recents %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Nom</th><th>Palier</th><th>Statut</th><th></th></tr></thead>
+        <tbody>
+        {% for client in stats.clients_recents %}
+        <tr>
+            <td><a href="{{ url_for('client_detail', client_id=client.id) }}">{{ client.nom_complet }}</a></td>
+            <td>{{ client.palier }}</td>
+            <td>{% if client.valide %}<span class="badge ok">validé</span>{% else %}<span class="badge warn">en attente</span>{% endif %}</td>
+            <td>{% if not client.valide %}
+                <form method="post" action="{{ url_for('client_valider', client_id=client.id) }}" class="inline">
+                    <button class="btn small" type="submit">Valider</button>
+                </form>{% endif %}</td>
+        </tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% else %}<p class="empty">Aucun client inscrit.</p>{% endif %}
+</div>
+
+{% elif current_user.role == 'extra' %}
+<div class="card">
+    <h2>Compte Extra</h2>
+    <p class="muted">Vous avez accès aux analyses socio-économiques et à l'export des
+    données et rapports. Les données personnelles sensibles ne vous sont pas exposées.</p>
+    <a class="btn" href="{{ url_for('analyses') }}">Ouvrir les analyses</a>
+</div>
+
+{% else %}
+{# Client #}
+{% set client = stats.clients_recents[0] if stats.clients_recents else None %}
+{% if client %}
+<div class="grid grid-2">
+    <div class="card">
+        <h2>Mon profil</h2>
+        <table>
+            <tr><th>Nom</th><td>{{ client.nom_complet }}</td></tr>
+            <tr><th>Adresse</th><td>{{ client.adresse or '—' }}</td></tr>
+            <tr><th>Palier</th><td>{{ client.palier }} {% if client.palier == -1 %}<span class="badge danger">bloqué</span>{% endif %}</td></tr>
+            <tr><th>Prêts consécutifs en règle</th><td>{{ client.compte_rds }} / 3</td></tr>
+            <tr><th>Compte</th><td>{% if client.valide %}<span class="badge ok">validé</span>{% else %}<span class="badge warn">en attente</span>{% endif %}</td></tr>
+        </table>
+        <a class="btn secondary mt" href="{{ url_for('client_detail', client_id=client.id) }}">Voir mon dossier</a>
+    </div>
+    <div class="card">
+        <h2>Mon prêt en cours</h2>
+        {% if stats.derniers_prets %}
+        {% set pret = stats.derniers_prets[0] %}
+        <table>
+            <tr><th>Montant</th><td>{{ "{:,}".format(pret.montant).replace(',', ' ') }} F</td></tr>
+            <tr><th>Restant</th><td>{{ "{:,}".format(pret.montant_restant).replace(',', ' ') }} F</td></tr>
+            <tr><th>Échéance</th><td>{{ pret.date_echeance }}</td></tr>
+            <tr><th>Statut</th><td>{{ pret.statut }}</td></tr>
+        </table>
+        {% else %}<p class="empty">Aucun prêt en cours.</p>{% endif %}
+    </div>
+</div>
+{% else %}
+<div class="card"><p class="empty">Aucune fiche client associée à ce compte.</p></div>
+{% endif %}
+{% endif %}
+{% endblock %}

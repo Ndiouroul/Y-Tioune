@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Erreur serveur{% endblock %}
+{% block content %}
+<div class="card">
+    <h1>500 — Erreur serveur</h1>
+    <p class="muted">Une erreur inattendue s'est produite. Consultez les journaux du conteneur.</p>
+    <a class="btn" href="{{ url_for('dashboard') if current_user else url_for('index') }}">Retour</a>
+</div>
+{% endblock %}

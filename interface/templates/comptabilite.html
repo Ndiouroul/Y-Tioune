@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Comptabilité{% endblock %}
+{% block content %}
+<h1>Comptabilité consolidée</h1>
+<p class="subtitle">Valorisation instantanée : trésorerie + encours des prêts +
+valeur des stocks. Le microservice <code>comptabilite</code> expose les mêmes
+indicateurs sur le port 5010 (<code>/valorisation</code>).</p>
+
+<div class="grid grid-4">
+    <div class="card kpi"><span class="label">Valeur des stocks</span>
+        <span class="value">{{ "{:,}".format(resume.valeur_stock).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Encours des prêts</span>
+        <span class="value">{{ "{:,}".format(resume.prets_en_cours).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Trésorerie liquide</span>
+        <span class="value">{{ "{:,}".format(resume.liquidites).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Valorisation totale</span>
+        <span class="value">{{ "{:,}".format(resume.valorisation_totale).replace(',', ' ') }} F</span></div>
+</div>
+
+<div class="grid grid-3">
+    <div class="card kpi"><span class="label">Chiffre d'affaires ventes</span>
+        <span class="value">{{ "{:,}".format(resume.total_ventes).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Factures fournisseurs</span>
+        <span class="value">{{ "{:,}".format(resume.total_factures).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Commandes en cours</span>
+        <span class="value">{{ resume.commandes_en_cours }}</span>
+        <span class="hint">{{ resume.commandes_retirees }} retirée(s)</span></div>
+</div>
+
+<div class="card">
+    <h2>Plafond global de prêts</h2>
+    <table>
+        <tr><th>Actif global</th><td class="right">{{ "{:,}".format(resume.actif_global).replace(',', ' ') }} F</td></tr>
+        <tr><th>Plafond global (actif / 5)</th><td class="right">{{ "{:,}".format(resume.plafond_global).replace(',', ' ') }} F</td></tr>
+        <tr><th>Marge de prêt disponible</th><td class="right">{{ "{:,}".format(resume.marge_disponible).replace(',', ' ') }} F</td></tr>
+    </table>
+</div>
+
+<div class="card">
+    <h2>Dernières factures</h2>
+    {% if factures %}
+    <div class="table-wrap"><table>
+        <thead><tr><th>Date</th><th>Fournisseur</th><th>Référence</th><th>Montant</th></tr></thead>
+        <tbody>
+        {% for facture in factures %}
+        <tr><td>{{ facture.date_facture }}</td><td>{{ facture.fournisseur }}</td>
+            <td>{{ facture.reference or '—' }}</td>
+            <td>{{ "{:,}".format(facture.montant_total).replace(',', ' ') }} F</td></tr>
+        {% endfor %}
+        </tbody>
+    </table></div>
+    {% else %}<p class="empty">Aucune facture.</p>{% endif %}
+</div>
+{% endblock %}

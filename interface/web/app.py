@@ -1,514 +1,901 @@
 """
+Adaptateur d'entrée Flask — application « Maison d'incubation » (Y-Tioune).
 
-Flask application adapter for the Y-Tioune system.
-
-
-
-Implements the hexagonal architecture ports using Flask as the
-
-entry point adapter. Connects the web layer to the application use cases
-
-and domain rules.
-
+Sert l'interface et expose les cas d'usage de la couche application.
+Le domaine et l'application ne dépendent pas de Flask.
 """
-
-
 
 from __future__ import annotations
 
-
-
+import csv
+import io
 import os
+from datetime import date, datetime, timedelta
 
-from flask import Flask, request, jsonify, render_template, redirect, url_for, session
-
-from datetime import date, datetime
-
-from typing import Dict, Any, Optional
-
+from flask import (
+    Flask,
+    Response,
+    abort,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    send_file,
+    session,
+    url_for,
+)
+from ..application import services
+from ..domain.hierarchie import statut_commande_libelle
+from ..domain.prets import PLAFONDS, get_palier_info
+from ..domain.roles import (
+    MAX_EXTRA_ACCOUNTS,
+    ROLE_ADMIN,
+    ROLE_AGENT,
+    ROLE_CLIENT,
+    ROLE_DASH,
+    ROLE_EXTRA,
+    ROLE_GERANT,
+    ROLE_LABELS,
+    ROLE_RESP_COMMUNE,
+    ROLE_RESP_QUARTIER,
+    ROLE_RESPONSABLE,
+    ROLE_RH,
+    ROLE_SUPER_ADMIN,
+    ROLES_COMMANDES,
+    ROLES_COMPTABILITE,
+    ROLES_GLOBAUX,
+    ROLES_INSCRIPTION_CLIENT,
+    ROLES_STOCK,
+    ROLES_VALIDATION_CLIENT,
+    STAFF_ROLES,
+    roles_pour,
+)
+from ..infra import ai, storage
+from ..infra.db import (
+    Commande,
+    Commune,
+    Departement,
+    FactureFournisseur,
+    LigneCommande,
+    Pret,
+    Produit,
+    Quartier,
+    SessionLocal,
+    Utilisateur,
+    init_db,
+)
+from .auth import login_required, role_label, roles_required
 
 TEMPLATES_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates"
 )
-
-
-
-from ..application.use_cases import (
-
-    inscrire_client,
-
-    demander_pret,
-
-    enregistrer_paiement,
-
-    evaluer_progression_palier,
-
-    appliquer_regles_retard,
-
-    gerer_client_bloqué,
-
-    get_infos_client,
-
+STATIC_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "static"
 )
-
-from ..domain.prets import get_palier_info
-
-from ..ports import ClientPort, PretPort, PalierPort, DonnéesRelativesPort, StockDisponiblePort
-
-
-
-import logging
-
-logger = logging.getLogger(__name__)
-
-
-
 
 
 def create_app(config=None) -> Flask:
-
-    """Factory de l'application Flask."""
-
-
-
-    app = Flask(__name__, template_folder=TEMPLATES_DIR)
-
+    app = Flask(__name__, template_folder=TEMPLATES_DIR, static_folder=STATIC_DIR)
     app.config.from_mapping(
-
-        SECRET_KEY="dev",
-
+        SECRET_KEY=os.getenv("SECRET_KEY", "dev-only-change-me"),
         MAX_CONTENT_LENGTH=16 * 1024 * 1024,
-
     )
-
-
-
     if config:
-
         app.config.update(config)
 
-
-
-    # --- Enregistrement des blueprints / routes ---
-
-
-
-    @app.route("/")
-
-    def index():
-
-        """Page d'accueil - sélecteur de rôle."""
-
-        return render_template("index.html")
-
-
-
-    @app.route("/health")
-
-    def health():
-
-        """Health check minimal (utilisé par Docker)."""
-
-        return jsonify({"status": "ok", "service": "y-tioune-interface"})
-
-
-
-    # ============================================================
-
-    # Routes Clients
-
-    # ============================================================
-
-
-
-    @app.route("/client/inscrire", methods=["GET", "POST"])
-
-    def client_inscrire():
-
-        """Inscription d'un nouveau client (agent de terrain)."""
-
-        if request.method == "POST":
-
-            nom = request.form.get("nom", "").strip()
-
-            prenom = request.form.get("prenom", "").strip()
-
-            adresse = request.form.get("adresse", "").strip()
-
-
-
-            if not nom or not prenom:
-
-                return render_template("clients/inscrire.html", erreur="Nom et prénom requis"), 400
-
-
-
-            result = inscrire_client(nom=nom, prenom=prenom, adresse=adresse)
-
-            if result.ok:
-
-                return render_template("clients/inscrire.html",
-
-                                       succes=True,
-
-                                       client=result.data,
-
-                                       palier_info=get_palier_info(0))
-
-            else:
-
-                return render_template("clients/inscrire.html", erreur=result.message), 400
-
-        return render_template("clients/inscrire.html")
-
-
-
-    @app.route("/client/<client_id>")
-
-    def client_detail(client_id: str):
-
-        """Page de détail client."""
-
-        # Simuler le chargement depuis la BDD
-
-        result = get_infos_client(
-
-            palier=session.get("client_palier", 0),
-
-            compte_rds=session.get("compte_rds", 0),
-
-            a_pret=session.get("a_pret_en_cours", False),
-
-        )
-
-        return render_template("clients/detail.html",
-
-                               client_id=client_id,
-
-                               infos=result.data)
-
-
-
-
-
-    # ============================================================
-
-    # Routes Prêts
-
-    # ============================================================
-
-
-
-    @app.route("/pret/accorder", methods=["GET", "POST"])
-
-    def pret_accorder():
-
-        """Accorder un prêt à un client."""
-
-        if request.method == "POST":
-
-            client_palier = int(request.form.get("client_palier", 0))
-
-            montant = int(request.form.get("montant", 0))
-
-
-
-            # Récupérer le stock disponible (adapter réel à intégrer)
-
-            stock_ok = True  # Placeholder
-
-
-
-            result = demander_pret(
-
-                client_palier=client_palier,
-
-                montant_demande=montant,
-
-                a_pret_en_cours=session.get("a_pret_en_cours", False),
-
-                stock_disponible=stock_ok,
-
-                actif_global_valeur=session.get("actif_global", 0),
-
-                prêts_en_cours_total=session.get("pret_total_encours", 0),
-
-            )
-
-
-
-            if result.ok:
-
-                session["pret_en_cours"] = result.data
-
-                return render_template("prets/accorder.html",
-
-                                       result=result.data,
-
-                                       palier_info=get_palier_info(client_palier))
-
-            else:
-
-                return render_template("prets/accorder.html",
-
-                erreur=result.message,
-
-                palier=client_palier),
-
-                400
-
-        return render_template("prets/accorder.html")
-
-
-
-    @app.route("/pret/paiement", methods=["POST"])
-
-    def pret_paiement():
-
-        """Enregistrer un paiement sur le prêt en cours."""
-
-        montant = int(request.form.get("montant", 0))
-
-        date_paiement = request.form.get("date_paiement", date.today().isoformat())
-
-
-
-        if montant <= 0:
-
-            return jsonify({"erreur": "Montant invalide"}), 400
-
-
-
-        date_contrat = session.get("pret_en_cours", {}).get("date_contractation", date.today().isoformat())
-
-
-
-        result = enregistrer_paiement(
-
-            montant_paye=montant,
-
-            date_paiement=datetime.fromisoformat(date_paiement).date() if date_paiement else date.today(),
-
-            date_contrat=datetime.fromisoformat(date_contrat).date() if date_contrat else date.today(),
-
-        )
-
-
-
-        if result.ok:
-
-            # Mettre à jour la session
-
-            session["pret_en_cours"].update(result.data)
-
-            # Vérifier la progression du palier
-
-            if result.data.get("est_en_regle"):
-
-                palier_actuel = session.get("client_palier", 0)
-
-                compte_rds = session.get("compte_rds_consecutifs", 0)
-
-                evaluer_progression_palier(
-
-                    palier_actuel=palier_actuel,
-
-                    nouveau_est_soldé=result.data.get("est_en_regle"),
-
-                    ancien_compte_rds=compte_rds,
-
-                )
-
-
-
-            return jsonify({
-
-                "succes": True,
-
-                "message": result.data.get("message", "Paiement enregistré"),
-
-                "est_en_regle": result.data.get("est_en_regle", False),
-
-            })
-
-        else:
-
-            return jsonify({"erreur": result.message}), 400
-
-
-
-    @app.route("/pret/retard-semaine")
-
-    def pret_retard_semaine():
-
-        """Point d'entrée pour le traitement hebdomadaire des retards."""
-
-        # Cette route serait appelée par un cron job ou une tâche planifiée
-
-        # Pour l'instant, on retourne les données nécessaires
-
-        palier_actuel = session.get("client_palier", 0)
-
-        jours_ecoule = session.get("jours_sans_paiement", 0)
-
-
-
-        result = appliquer_regles_retard(
-
-            palier_actuel=palier_actuel,
-
-            jours_ecoule=jours_ecoule,
-
-        )
-
-
-
-        return jsonify(result.data)
-
-
-
-    # ============================================================
-
-    # Routes Palier / Niveau de confiance
-
-    # ============================================================
-
-
-
-    @app.route("/palier/progression", methods=["POST"])
-
-    def palier_progression():
-
-        """Évaluer la progression de palier après remboursement."""
-
-        palier_actuel = int(request.form.get("palier_actuel", 0))
-
-        est_soldé = request.form.get("soldé_dans_delai", "non") == "oui"
-
-        compte_rds = int(request.form.get("compte_rds", 0))
-
-
-
-        result = evaluer_progression_palier(
-
-            palier_actuel=palier_actuel,
-
-            nouveau_est_soldé=est_soldé,
-
-            ancien_compte_rds=compte_rds,
-
-        )
-
-
-
-        return jsonify(result.data)
-
-
-
-    @app.route("/client/bloquer", methods=["POST"])
-
-    def client_bloquer():
-
-        """Gérer un client bloqué (réhabilitation par admin)."""
-
-        palier_actuel = int(request.form.get("palier", -1))
-
-        dette_soldée = request.form.get("dette_soldée", "non") == "oui"
-
-        admin_autorise = session.get("est_admin", False)
-
-
-
-        result = gerer_client_bloqué(
-
-            palier_actuel=palier_actuel,
-
-            dette_soldée=dette_soldée,
-
-            admin_autorise=admin_autorise,
-
-        )
-
-
-
-        return jsonify(result.data)
-
-
-
-    # ============================================================
-
-    # Routes Tableau de bord
-
-    # ============================================================
-
-
-
-    @app.route("/dashboard")
-
-    def dashboard():
-
-        """Tableau de bord RH."""
-
-        client_palier = session.get("client_palier", 0)
-
-        client_info = get_infos_client(
-
-            palier=client_palier,
-
-            compte_rds=session.get("compte_rds", 0),
-
-            a_pret=session.get("a_pret_en_cours", False),
-
-        )
-
-
-
-        # Données simulées pour le tableau de bord
-
-        dashboard_data = {
-
-            "client": client_info.data,
-
-            "role": session.get("role", "inconnu"),
-
-            "est_admin": session.get("est_admin", False),
-
+    init_db()
+
+    # --- Session / utilisateur courant -----------------------------------
+    @app.before_request
+    def _charger_utilisateur():
+        g.db = SessionLocal()
+        g.user = None
+        uid = session.get("user_id")
+        if uid:
+            g.user = g.db.get(Utilisateur, uid)
+            if g.user is None or not g.user.actif:
+                session.clear()
+
+    @app.teardown_appcontext
+    def _fermer_session(exception=None):
+        SessionLocal.remove()
+
+    @app.context_processor
+    def _injecter_contexte():
+        user = g.get("user")
+        nav = []
+        if user:
+            role = user.role
+            nav.append(("dashboard", "Tableau de bord", "dashboard"))
+            if role in ROLES_GLOBAUX or role in (
+                    ROLE_RESPONSABLE, ROLE_AGENT, ROLE_GERANT,
+                    ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER):
+                nav.append(("clients_list", "Clients", "clients_list"))
+            if role in ROLES_GLOBAUX or role in (
+                    ROLE_RESPONSABLE, ROLE_RESP_QUARTIER, ROLE_RESP_COMMUNE,
+                    ROLE_GERANT):
+                nav.append(("prets_list", "Prêts", "prets_list"))
+                nav.append(("ventes_list", "Ventes", "ventes_list"))
+                nav.append(("points_list", "Points de vente", "points_list"))
+            if role in ROLES_GLOBAUX or role in (
+                    ROLE_RESPONSABLE, ROLE_AGENT, ROLE_GERANT,
+                    ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER):
+                nav.append(("produits_list", "Produits", "produits_list"))
+                nav.append(("commandes_list", "Commandes", "commandes_list"))
+            if role == ROLE_CLIENT:
+                nav.append(("catalogue", "Catalogue", "catalogue"))
+                nav.append(("commandes_list", "Mes commandes", "commandes_list"))
+            if role in ROLES_STOCK:
+                nav.append(("stock", "Stock & actif", "stock"))
+                nav.append(("factures_list", "Factures", "factures_list"))
+                nav.append(("personnel_list", "Personnel", "personnel_list"))
+            if role in ROLES_COMPTABILITE:
+                nav.append(("comptabilite", "Comptabilité", "comptabilite"))
+            if role in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_GERANT,
+                        ROLE_RESP_COMMUNE):
+                nav.append(("hierarchie", "Hiérarchie", "hierarchie"))
+            if role in (ROLE_ADMIN, ROLE_RH, ROLE_EXTRA, ROLE_DASH,
+                        ROLE_SUPER_ADMIN):
+                nav.append(("analyses", "Analyses Extra", "analyses"))
+            nav.append(("assistant", "Assistant IA", "assistant"))
+        return {
+            "current_user": user,
+            "role_label": role_label,
+            "nav": nav,
+            "today": date.today(),
+            "plafonds": PLAFONDS,
+            "statut_libelle": statut_commande_libelle,
         }
 
+    # --- Accueil / authentification --------------------------------------
+    @app.route("/")
+    def index():
+        if g.get("user"):
+            return redirect(url_for("dashboard"))
+        return render_template("index.html")
 
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            username = request.form.get("username", "")
+            password = request.form.get("password", "")
+            user = services.authentifier(g.db, username, password)
+            if user is None:
+                flash("Identifiant ou mot de passe incorrect.", "error")
+                return render_template("login.html", username=username), 401
+            session.clear()
+            session["user_id"] = user.id
+            session.permanent = True
+            next_url = request.args.get("next") or request.form.get("next")
+            if next_url and next_url.startswith("/"):
+                return redirect(next_url)
+            return redirect(url_for("dashboard"))
+        return render_template("login.html")
 
-        return render_template("dashboard/index.html", donnees=dashboard_data)
+    @app.route("/logout")
+    def logout():
+        session.clear()
+        return redirect(url_for("index"))
 
+    @app.route("/activation/<token>", methods=["GET", "POST"])
+    def activation(token: str):
+        """Finalisation d'un compte via lien sécurisé (readme_md.md §3)."""
+        utilisateur = services.utilisateur_par_token(g.db, token)
+        if utilisateur is None:
+            flash("Ce lien d'activation est invalide ou a expiré.", "error")
+            return render_template("activation.html", utilisateur=None,
+                                   token=token), 404
+        if request.method == "POST":
+            result = services.activer_compte(
+                g.db, token,
+                password=request.form.get("password", ""),
+                confirmation=request.form.get("confirmation", ""),
+                nom=request.form.get("nom", ""),
+                prenom=request.form.get("prenom", ""),
+                telephone=request.form.get("telephone", ""),
+                adresse=request.form.get("adresse", ""),
+            )
+            if result.ok:
+                flash(result.message, "success")
+                return redirect(url_for("login"))
+            flash(result.message, "error")
+        return render_template("activation.html", utilisateur=utilisateur,
+                               token=token)
 
+    @app.route("/health")
+    def health():
+        return jsonify({"status": "ok", "service": "y-tioune-interface",
+                        "database": "ok"})
 
-    # ============================================================
+    # --- Tableau de bord ---------------------------------------------------
+    @app.route("/dashboard")
+    @login_required
+    def dashboard():
+        # Traitement planifié paresseux (en complément du service `scheduler`).
+        if g.user.role in ROLES_GLOBAUX:
+            services.traiter_retards(g.db)
+        stats = services.dashboard_stats(g.db, g.user)
+        return render_template("dashboard.html", stats=stats,
+                               situation=stats["situation"])
 
-    # Gestion de session / rôles
+    # --- Clients -----------------------------------------------------------
+    def _peut_voir_client(client) -> bool:
+        role = g.user.role
+        if role in ROLES_GLOBAUX:
+            return True
+        if role == ROLE_GERANT:
+            return (client.point is not None and
+                    client.point.departement_id == g.user.departement_id)
+        if role == ROLE_RESP_COMMUNE:
+            return (client.point is not None and
+                    client.point.commune_id == g.user.commune_id)
+        if role == ROLE_RESP_QUARTIER:
+            return client.quartier_id == g.user.quartier_id
+        if role == ROLE_RESPONSABLE:
+            return client.point_id is not None and client.point_id == g.user.point_id
+        if role == ROLE_AGENT:
+            return client.agent_id == g.user.id
+        if role == ROLE_CLIENT:
+            return client.user_id == g.user.id
+        return False
 
-    # ============================================================
+    @app.route("/clients")
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE, ROLE_AGENT)
+    def clients_list():
+        clients = services.lister_clients(g.db, g.user)
+        actifs = {c.id: services.get_pret_actif(g.db, c.id) for c in clients}
+        return render_template("clients/list.html", clients=clients, actifs=actifs)
 
+    @app.route("/clients/inscrire", methods=["GET", "POST"])
+    @login_required
+    @roles_required(*ROLES_INSCRIPTION_CLIENT)
+    def clients_inscrire():
+        points = services.lister_points(g.db, g.user)
+        if request.method == "POST":
+            nom = request.form.get("nom", "").strip()
+            prenom = request.form.get("prenom", "").strip()
+            adresse = request.form.get("adresse", "").strip()
+            telephone = request.form.get("telephone", "").strip()
+            point_id = request.form.get("point_id") or (g.user.point_id or None)
+            point_id = int(point_id) if point_id else None
+            quartier_id = request.form.get("quartier_id") or (g.user.quartier_id or None)
+            quartier_id = int(quartier_id) if quartier_id else None
 
+            if not nom or not prenom:
+                flash("Nom et prénom sont obligatoires.", "error")
+                return render_template(
+                    "clients/inscrire.html", points=points,
+                    quartiers=services.lister_quartiers(g.db, g.user)), 400
 
-    @app.before_request
+            ref_profil = storage.save_upload(
+                request.files.get("photo_profil"), "profil")
+            ref_identite = storage.save_upload(
+                request.files.get("photo_identite"), "identite")
 
-    def before_request_func():
+            result = services.inscrire_client(
+                g.db, nom=nom, prenom=prenom, adresse=adresse,
+                acteur=g.user, point_id=point_id,
+                photo_profil=ref_profil, photo_identite=ref_identite,
+                telephone=telephone, quartier_id=quartier_id,
+            )
+            if not result.ok:
+                flash(result.message, "error")
+                return render_template(
+                    "clients/inscrire.html", points=points,
+                    quartiers=services.lister_quartiers(g.db, g.user)), 400
+            flash(
+                f"{result.message} Identifiant client : {result.data['username']} "
+                f"(mot de passe initial : client123).", "success")
+            return redirect(url_for("client_detail", client_id=result.data["id"]))
 
-        """Initialiser la session rôle avant chaque requête."""
+        return render_template("clients/inscrire.html", points=points,
+                               quartiers=services.lister_quartiers(g.db, g.user))
 
-        # En production, cette info viendrait de l'authentification
+    @app.route("/clients/<int:client_id>")
+    @login_required
+    def client_detail(client_id: int):
+        client = services.get_client(g.db, client_id)
+        if client is None:
+            abort(404)
+        if not _peut_voir_client(client):
+            abort(403)
+        pret_actif = services.get_pret_actif(g.db, client.id)
+        historique = services.historique_client(g.db, client.id)
+        return render_template(
+            "clients/detail.html",
+            client=client,
+            pret_actif=pret_actif,
+            historique=historique,
+            palier_info=get_palier_info(client.palier),
+            paliers=PLAFONDS,
+        )
 
-        session.setdefault("role", "invité")
+    @app.route("/clients/<int:client_id>/valider", methods=["POST"])
+    @login_required
+    @roles_required(*ROLES_VALIDATION_CLIENT)
+    def client_valider(client_id: int):
+        result = services.valider_client(g.db, client_id, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("client_detail", client_id=client_id))
 
-        session.setdefault("est_admin", False)
+    @app.route("/clients/<int:client_id>/rehabiliter", methods=["POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN)
+    def client_rehabiliter(client_id: int):
+        result = services.rehabiliter_client(g.db, client_id, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("client_detail", client_id=client_id))
 
-        session.setdefault("client_palier", 0)
+    @app.route("/clients/<int:client_id>/photo/<kind>")
+    @login_required
+    def client_photo(client_id: int, kind: str):
+        client = services.get_client(g.db, client_id)
+        if client is None:
+            abort(404)
+        if not _peut_voir_client(client):
+            abort(403)
+        reference = services.photo_client(g.db, client_id, kind)
+        if not reference:
+            abort(404)
+        contenu, content_type = storage.read_stored(reference)
+        if contenu is None:
+            abort(404)
+        return Response(contenu, mimetype=content_type or "application/octet-stream")
 
-        session.setdefault("compte_rds", 0)
+    # --- Prêts -------------------------------------------------------------
+    @app.route("/prets")
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE)
+    def prets_list():
+        statut = request.args.get("statut") or None
+        prets = services.lister_prets(g.db, g.user, statut=statut)
+        return render_template("prets/list.html", prets=prets, statut=statut)
 
-        session.setdefault("a_pret_en_cours", False)
+    @app.route("/prets/accorder", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE)
+    def prets_accorder():
+        points = services.lister_points(g.db, g.user)
+        point_ids = [p.id for p in points]
+        clients = [
+            c for c in services.lister_clients(g.db, g.user)
+            if c.valide and c.palier >= 0 and services.get_pret_actif(g.db, c.id) is None
+        ]
+        inventaires = {
+            p.id: [
+                {"produit": ligne["produit"], "quantite": ligne["quantite"]}
+                for ligne in services.inventaire_point(g.db, p.id)
+                if ligne["quantite"] > 0
+            ]
+            for p in points
+        }
+        situation = services.situation_actif(g.db)
 
-        session.setdefault("client_id", None)
+        if request.method == "POST":
+            try:
+                client_id = int(request.form.get("client_id", 0))
+                point_id = int(request.form.get("point_id", 0))
+                produit_id = int(request.form.get("produit_id", 0))
+                quantite = int(request.form.get("quantite", 0))
+            except (TypeError, ValueError):
+                flash("Formulaire invalide.", "error")
+                return render_template("prets/accorder.html", points=points,
+                                       clients=clients, inventaires=inventaires,
+                                       situation=situation), 400
 
+            result = services.accorder_pret(
+                g.db, client_id=client_id, point_id=point_id,
+                produit_id=produit_id, quantite=quantite, acteur=g.user)
+            if not result.ok:
+                flash(result.message, "error")
+                return render_template("prets/accorder.html", points=points,
+                                       clients=clients, inventaires=inventaires,
+                                       situation=situation), 400
+            flash(f"{result.message} — {result.data['montant']} F, "
+                  f"échéance {result.data['date_echeance']}.", "success")
+            return redirect(url_for("pret_detail", pret_id=result.data["pret_id"]))
 
+        return render_template("prets/accorder.html", points=points,
+                               clients=clients, inventaires=inventaires,
+                               situation=situation)
+
+    @app.route("/prets/<int:pret_id>")
+    @login_required
+    def pret_detail(pret_id: int):
+        pret = g.db.get(Pret, pret_id)
+        if pret is None:
+            abort(404)
+        if not _peut_voir_client(pret.client):
+            abort(403)
+        return render_template("prets/detail.html", pret=pret,
+                               palier_info=get_palier_info(pret.client.palier))
+
+    @app.route("/prets/<int:pret_id>/paiement", methods=["POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE)
+    def pret_paiement(pret_id: int):
+        try:
+            montant = int(request.form.get("montant", 0))
+        except (TypeError, ValueError):
+            flash("Montant invalide.", "error")
+            return redirect(url_for("pret_detail", pret_id=pret_id))
+        date_txt = request.form.get("date_paiement")
+        try:
+            date_paiement = (datetime.strptime(date_txt, "%Y-%m-%d").date()
+                             if date_txt else date.today())
+        except ValueError:
+            date_paiement = date.today()
+
+        result = services.enregistrer_paiement(
+            g.db, pret_id=pret_id, montant=montant,
+            date_paiement=date_paiement, acteur=g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("pret_detail", pret_id=pret_id))
+
+    # --- Points de vente ---------------------------------------------------
+    @app.route("/points")
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE)
+    def points_list():
+        points = services.lister_points(g.db, g.user)
+        inventaires = {p.id: services.inventaire_point(g.db, p.id) for p in points}
+        produits = services.lister_produits(g.db)
+        responsables = [
+            u for u in services.lister_utilisateurs(g.db, g.user)
+            if u.role == ROLE_RESPONSABLE
+        ] if g.user.role in ROLES_STOCK else []
+        return render_template(
+            "points/list.html", points=points, inventaires=inventaires,
+            produits=produits, responsables=responsables,
+            departements=services.lister_departements(g.db, g.user),
+            communes=services.lister_communes(g.db, g.user),
+            quartiers=services.lister_quartiers(g.db, g.user))
+
+    @app.route("/points/nouveau", methods=["POST"])
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def point_nouveau():
+        def _id(name):
+            valeur = request.form.get(name)
+            return int(valeur) if valeur else None
+        result = services.creer_point(
+            g.db, nom=request.form.get("nom", ""),
+            adresse=request.form.get("adresse", ""), acteur=g.user,
+            departement_id=_id("departement_id"),
+            commune_id=_id("commune_id"),
+            quartier_id=_id("quartier_id"))
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("points_list"))
+
+    @app.route("/points/<int:point_id>/approvisionner", methods=["POST"])
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def point_approvisionner(point_id: int):
+        try:
+            produit_id = int(request.form.get("produit_id", 0))
+            quantite = int(request.form.get("quantite", 0))
+        except (TypeError, ValueError):
+            flash("Formulaire invalide.", "error")
+            return redirect(url_for("points_list"))
+        result = services.approvisionner_point(
+            g.db, point_id, produit_id, quantite, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("points_list"))
+
+    @app.route("/points/<int:point_id>/responsable", methods=["POST"])
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def point_responsable(point_id: int):
+        try:
+            user_id = int(request.form.get("user_id", 0))
+        except (TypeError, ValueError):
+            flash("Responsable invalide.", "error")
+            return redirect(url_for("points_list"))
+        result = services.affecter_responsable(g.db, point_id, user_id, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("points_list"))
+
+    # --- Produits ----------------------------------------------------------
+    @app.route("/produits", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE, ROLE_AGENT)
+    def produits_list():
+        if request.method == "POST":
+            if g.user.role not in (ROLE_ADMIN, ROLE_RH):
+                abort(403)
+            try:
+                result = services.creer_produit(
+                    g.db,
+                    nom=request.form.get("nom", ""),
+                    categorie=request.form.get("categorie", "denrée"),
+                    prix_achat=int(request.form.get("prix_achat", 0)),
+                    prix_vente=int(request.form.get("prix_vente", 0)),
+                    stock_global=int(request.form.get("stock_global", 0)),
+                    acteur=g.user,
+                )
+            except (TypeError, ValueError):
+                flash("Valeurs invalides.", "error")
+                return redirect(url_for("produits_list"))
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("produits_list"))
+
+        produits = services.lister_produits(g.db)
+        return render_template("produits/list.html", produits=produits)
+
+    # --- Ventes ------------------------------------------------------------
+    @app.route("/ventes", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                    ROLE_RESPONSABLE)
+    def ventes_list():
+        points = services.lister_points(g.db, g.user)
+        inventaires = {p.id: services.inventaire_point(g.db, p.id) for p in points}
+        clients = services.lister_clients(g.db, g.user)
+
+        if request.method == "POST":
+            try:
+                point_id = int(request.form.get("point_id", 0))
+                produit_id = int(request.form.get("produit_id", 0))
+                quantite = int(request.form.get("quantite", 0))
+                client_id = request.form.get("client_id")
+                client_id = int(client_id) if client_id else None
+            except (TypeError, ValueError):
+                flash("Formulaire invalide.", "error")
+                return redirect(url_for("ventes_list"))
+            result = services.enregistrer_vente(
+                g.db, point_id, produit_id, quantite, client_id, g.user)
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("ventes_list"))
+
+        ventes = services.lister_ventes(g.db, g.user)
+        return render_template("ventes/list.html", ventes=ventes, points=points,
+                               inventaires=inventaires, clients=clients)
+
+    # --- Personnel ---------------------------------------------------------
+    @app.route("/personnel", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH,
+                    ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER)
+    def personnel_list():
+        if request.method == "POST":
+            try:
+                point_id = request.form.get("point_id")
+                point_id = int(point_id) if point_id else None
+                def _id(name):
+                    valeur = request.form.get(name)
+                    return int(valeur) if valeur else None
+                result = services.creer_utilisateur(
+                    g.db,
+                    role=request.form.get("role", ""),
+                    username=request.form.get("username", ""),
+                    password=request.form.get("password", ""),
+                    nom=request.form.get("nom", ""),
+                    prenom=request.form.get("prenom", ""),
+                    email=request.form.get("email", ""),
+                    telephone=request.form.get("telephone", ""),
+                    adresse=request.form.get("adresse", ""),
+                    point_id=point_id,
+                    departement_id=_id("departement_id"),
+                    commune_id=_id("commune_id"),
+                    quartier_id=_id("quartier_id"),
+                    acteur=g.user,
+                )
+            except (TypeError, ValueError):
+                flash("Formulaire invalide.", "error")
+                return redirect(url_for("personnel_list"))
+            flash(result.message, "success" if result.ok else "error")
+            if result.ok:
+                flash(
+                    "Lien d'activation à transmettre : "
+                    f"{result.data.get('activation_url')}",
+                    "info")
+            return redirect(url_for("personnel_list"))
+
+        personnel = services.lister_utilisateurs(g.db, g.user)
+        points = services.lister_points(g.db, g.user)
+        roles_disponibles = [r for r in roles_pour(g.user.role)
+                             if r != ROLE_CLIENT]
+        return render_template(
+            "personnel/list.html", personnel=personnel, points=points,
+            roles_disponibles=roles_disponibles, max_extra=MAX_EXTRA_ACCOUNTS,
+            departements=services.lister_departements(g.db, g.user),
+            communes=services.lister_communes(g.db, g.user),
+            quartiers=services.lister_quartiers(g.db, g.user))
+
+    # --- Stock & actif -----------------------------------------------------
+    @app.route("/stock")
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def stock():
+        produits = services.lister_produits(g.db)
+        points = services.lister_points(g.db, g.user)
+        inventaires = {p.id: services.inventaire_point(g.db, p.id) for p in points}
+        situation = services.situation_actif(g.db)
+        return render_template("stock.html", produits=produits, points=points,
+                               inventaires=inventaires, situation=situation)
+
+    # --- Analyses socio-économiques (Extra) --------------------------------
+    @app.route("/analyses")
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_EXTRA)
+    def analyses():
+        jours = request.args.get("jours", "30")
+        periode = None if jours in ("all", "") else int(jours)
+        donnees = services.analyses_socio_economiques(g.db, periode)
+        return render_template("analyses.html", donnees=donnees, jours=jours)
+
+    @app.route("/analyses/export.csv")
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_EXTRA)
+    def analyses_export():
+        jours = request.args.get("jours", "30")
+        periode = None if jours in ("all", "") else int(jours)
+        donnees = services.analyses_socio_economiques(g.db, periode)
+        output = io.StringIO()
+        writer = csv.writer(output, delimiter=";")
+        writer.writerow(["Produit", "Catégorie", "Quantité", "Montant (F)",
+                         "Acheteurs", "% acheteurs", "Besoin estimé"])
+        for ligne in donnees["produits"]:
+            writer.writerow([
+                ligne["produit"], ligne["categorie"], ligne["quantite"],
+                ligne["montant"], ligne["acheteurs"],
+                ligne["pourcentage_acheteurs"], ligne["besoin_estime"],
+            ])
+        data = "\ufeff" + output.getvalue()
+        return Response(
+            data, mimetype="text/csv; charset=utf-8",
+            headers={"Content-Disposition":
+                     "attachment; filename=analyses_socio_economiques.csv"},
+        )
+
+    # --- Traitement planifié (déclenchement manuel admin) ------------------
+    @app.route("/taches/retards", methods=["POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN)
+    def tache_retards():
+        bilan = services.traiter_retards(g.db)
+        flash(
+            f"Traitement des retards : {bilan['traites']} prêt(s) examiné(s), "
+            f"{bilan['retrogrades']} rétrogradation(s), {bilan['bloques']} blocage(s).",
+            "success")
+        return redirect(url_for("dashboard"))
+
+    # --- Hiérarchie territoriale (readme_md.md §3) ------------------------
+    @app.route("/hierarchie", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_GERANT,
+                    ROLE_RESP_COMMUNE)
+    def hierarchie():
+        if request.method == "POST":
+            action = request.form.get("action", "")
+            def _id(name):
+                valeur = request.form.get(name)
+                return int(valeur) if valeur else None
+            if action == "departement":
+                result = services.creer_departement(
+                    g.db, request.form.get("nom", ""),
+                    request.form.get("code", ""), g.user)
+            elif action == "commune":
+                result = services.creer_commune(
+                    g.db, request.form.get("nom", ""),
+                    _id("departement_id") or 0, g.user)
+            elif action == "quartier":
+                result = services.creer_quartier(
+                    g.db, request.form.get("nom", ""),
+                    _id("commune_id") or 0, g.user)
+            elif action == "affecter":
+                result = services.affecter_autorite(
+                    g.db, request.form.get("niveau", ""),
+                    _id("zone_id") or 0, _id("user_id") or 0, g.user)
+            else:
+                flash("Action inconnue.", "error")
+                return redirect(url_for("hierarchie"))
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("hierarchie"))
+
+        departements = services.lister_departements(g.db, g.user)
+        communes = services.lister_communes(g.db, g.user)
+        quartiers = services.lister_quartiers(g.db, g.user)
+        utilisateurs = services.lister_utilisateurs(g.db, g.user)
+        return render_template(
+            "hierarchie.html", departements=departements, communes=communes,
+            quartiers=quartiers, utilisateurs=utilisateurs)
+
+    # --- Factures fournisseurs (readme_md.md §5) --------------------------
+    @app.route("/factures", methods=["GET", "POST"])
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def factures_list():
+        if request.method == "POST":
+            lignes = []
+            for index in range(1, 6):
+                designation = (request.form.get(f"designation_{index}") or "").strip()
+                produit_id = request.form.get(f"produit_id_{index}") or None
+                if not designation and not produit_id:
+                    continue
+                try:
+                    lignes.append({
+                        "designation": designation,
+                        "produit_id": int(produit_id) if produit_id else None,
+                        "nombre_colis": int(request.form.get(f"nombre_colis_{index}") or 0),
+                        "contenu_par_colis": float(request.form.get(f"contenu_{index}") or 0),
+                        "unite_base": request.form.get(f"unite_{index}") or "pièce",
+                        "cout_total": int(request.form.get(f"cout_{index}") or 0),
+                        "categorie": request.form.get(f"categorie_{index}") or "denrée",
+                        "marge_pct": float(request.form.get(f"marge_{index}") or 0),
+                    })
+                except (TypeError, ValueError):
+                    flash("Ligne de facture invalide.", "error")
+                    return redirect(url_for("factures_list"))
+            date_txt = request.form.get("date_facture")
+            try:
+                date_facture = (datetime.strptime(date_txt, "%Y-%m-%d").date()
+                                if date_txt else date.today())
+            except ValueError:
+                date_facture = date.today()
+            result = services.creer_facture(
+                g.db, request.form.get("fournisseur", ""),
+                request.form.get("reference", ""), lignes, g.user, date_facture)
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("factures_list"))
+
+        factures = services.lister_factures(g.db, g.user)
+        produits = services.lister_produits(g.db)
+        return render_template("factures.html", factures=factures,
+                               produits=produits)
+
+    @app.route("/factures/<int:facture_id>")
+    @login_required
+    @roles_required(*ROLES_STOCK)
+    def facture_detail(facture_id: int):
+        facture = services.facture_detail(g.db, facture_id)
+        if facture is None:
+            abort(404)
+        return render_template("facture_detail.html", facture=facture)
+
+    # --- Catalogue et commandes (readme_md.md §4.A) -----------------------
+    @app.route("/catalogue", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_CLIENT, ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN,
+                    ROLE_RH, ROLE_AGENT, ROLE_GERANT, ROLE_RESP_COMMUNE,
+                    ROLE_RESP_QUARTIER, ROLE_RESPONSABLE)
+    def catalogue():
+        points = services.lister_points(g.db, g.user)
+        lignes = services.catalogue_client(g.db, g.user)
+        clients = services.lister_clients(g.db, g.user)
+
+        if request.method == "POST":
+            try:
+                point_id = int(request.form.get("point_id", 0))
+            except (TypeError, ValueError):
+                flash("Point de vente invalide.", "error")
+                return redirect(url_for("catalogue"))
+            client_id = request.form.get("client_id")
+            if g.user.role == ROLE_CLIENT:
+                client = (g.db.query(services.Client)
+                          .filter(services.Client.user_id == g.user.id).first())
+                client_id = client.id if client else None
+            client_id = int(client_id) if client_id else None
+            if not client_id:
+                flash("Sélectionnez un client.", "error")
+                return redirect(url_for("catalogue"))
+
+            demandes = []
+            for ligne in lignes:
+                if ligne["point"].id != point_id:
+                    continue
+                produit_id = ligne["produit"].id
+                try:
+                    quantite = int(
+                        request.form.get(f"qte_{point_id}_{produit_id}") or 0)
+                except (TypeError, ValueError):
+                    quantite = 0
+                if quantite > 0:
+                    demandes.append({"produit_id": produit_id,
+                                     "quantite": quantite})
+            if not demandes:
+                flash("Ajoutez au moins un produit au panier.", "error")
+                return redirect(url_for("catalogue"))
+
+            result = services.creer_commande(
+                g.db, client_id, point_id, demandes, g.user,
+                note=request.form.get("note", ""))
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("commandes_list"))
+
+        return render_template("catalogue.html", points=points, lignes=lignes,
+                               clients=clients)
+
+    @app.route("/commandes")
+    @login_required
+    def commandes_list():
+        statut = request.args.get("statut") or None
+        commandes = services.lister_commandes(g.db, g.user, statut=statut)
+        return render_template("commandes.html", commandes=commandes,
+                               statut=statut)
+
+    @app.route("/commandes/<int:commande_id>/<action>", methods=["POST"])
+    @login_required
+    def commande_action(commande_id: int, action: str):
+        cible = {
+            "valider": "validee",
+            "preparer": "prete",
+            "retirer": "retiree",
+            "annuler": "annulee",
+        }.get(action)
+        if cible is None:
+            abort(404)
+        result = services.changer_statut_commande(
+            g.db, commande_id, cible, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(request.referrer or url_for("commandes_list"))
+
+    # --- Assistant IA conversationnel (readme_md.md §6) -------------------
+    @app.route("/assistant", methods=["GET", "POST"])
+    @login_required
+    def assistant():
+        historique = session.get("assistant_history", [])
+        if request.method == "POST":
+            question = (request.form.get("question") or "").strip()
+            if question:
+                contexte = services.contexte_catalogue(g.db, g.user)
+                resultat = ai.repondre(question, contexte, historique)
+                historique.append({"role": "user", "content": question})
+                historique.append({"role": "assistant",
+                                   "content": resultat["reponse"]})
+                historique = historique[-12:]
+                session["assistant_history"] = historique
+                session["assistant_source"] = resultat["source"]
+            return redirect(url_for("assistant"))
+        return render_template(
+            "assistant.html", historique=historique,
+            source=session.get("assistant_source"),
+            ia_distante=ai.service_disponible())
+
+    @app.route("/assistant/reinitialiser", methods=["POST"])
+    @login_required
+    def assistant_reinitialiser():
+        session.pop("assistant_history", None)
+        session.pop("assistant_source", None)
+        return redirect(url_for("assistant"))
+
+    # --- Comptabilité consolidée (readme_md.md §7) ------------------------
+    @app.route("/comptabilite")
+    @login_required
+    @roles_required(*ROLES_COMPTABILITE)
+    def comptabilite():
+        resume = services.resume_comptabilite(g.db)
+        factures = services.lister_factures(g.db, g.user, limite=10)
+        return render_template("comptabilite.html", resume=resume,
+                               factures=factures)
+
+    # --- Erreurs -----------------------------------------------------------
+    @app.errorhandler(403)
+    def forbidden(_):
+        return render_template("errors/403.html"), 403
+
+    @app.errorhandler(404)
+    def not_found(_):
+        return render_template("errors/404.html"), 404
+
+    @app.errorhandler(500)
+    def server_error(_):
+        return render_template("errors/500.html"), 500
 
     return app

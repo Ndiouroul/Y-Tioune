@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}Commandes{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>{% if current_user.role == 'client' %}Mes commandes{% else %}Commandes{% endif %}</h1>
+        <p class="subtitle">Workflow : en attente → validée → prête au retrait → retirée.</p>
+    </div>
+    <a class="btn" href="{{ url_for('catalogue') }}">Nouvelle commande</a>
+</div>
+
+<div class="card">
+    <div class="pill-list mb">
+        <a class="btn small {% if not statut %}secondary{% endif %}" href="{{ url_for('commandes_list') }}">Toutes</a>
+        <a class="btn small {% if statut == 'en_attente' %}secondary{% endif %}" href="{{ url_for('commandes_list', statut='en_attente') }}">En attente</a>
+        <a class="btn small {% if statut == 'validee' %}secondary{% endif %}" href="{{ url_for('commandes_list', statut='validee') }}">Validées</a>
+        <a class="btn small {% if statut == 'prete' %}secondary{% endif %}" href="{{ url_for('commandes_list', statut='prete') }}">Prêtes</a>
+        <a class="btn small {% if statut == 'retiree' %}secondary{% endif %}" href="{{ url_for('commandes_list', statut='retiree') }}">Retirées</a>
+    </div>
+
+    {% if commandes %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>#</th><th>Client</th><th>Point</th><th>Montant</th>
+                <th>Statut</th><th>Créée</th><th>Lignes</th><th>Actions</th></tr></thead>
+            <tbody>
+            {% for commande in commandes %}
+            <tr>
+                <td>{{ commande.id }}</td>
+                <td>{{ commande.client.nom_complet }}</td>
+                <td>{{ commande.point.nom }}</td>
+                <td>{{ "{:,}".format(commande.montant).replace(',', ' ') }} F</td>
+                <td>
+                    <span class="badge {% if commande.statut == 'retiree' %}ok{% elif commande.statut == 'annulee' %}danger{% elif commande.statut == 'prete' %}warn{% endif %}">
+                        {{ statut_libelle(commande.statut) }}
+                    </span>
+                </td>
+                <td>{{ commande.created_at.strftime('%d/%m/%Y %H:%M') }}</td>
+                <td>
+                    {% for ligne in commande.lignes %}
+                    <div>{{ ligne.produit.nom }} × {{ ligne.quantite }}</div>
+                    {% endfor %}
+                </td>
+                <td>
+                    <div class="flex">
+                    {% if commande.statut == 'en_attente' and current_user.role in ['dash','super_admin','admin','rh','gerant','responsable_commune','responsable_quartier','responsable'] %}
+                    <form method="post" action="{{ url_for('commande_action', commande_id=commande.id, action='valider') }}" class="inline">
+                        <button class="btn small" type="submit">Valider</button>
+                    </form>
+                    {% endif %}
+                    {% if commande.statut == 'validee' and current_user.role in ['dash','super_admin','admin','rh','gerant','responsable_commune','responsable_quartier','responsable'] %}
+                    <form method="post" action="{{ url_for('commande_action', commande_id=commande.id, action='preparer') }}" class="inline">
+                        <button class="btn small" type="submit">Préparer</button>
+                    </form>
+                    {% endif %}
+                    {% if commande.statut == 'prete' %}
+                    <form method="post" action="{{ url_for('commande_action', commande_id=commande.id, action='retirer') }}" class="inline">
+                        <button class="btn small" type="submit">Confirmer le retrait</button>
+                    </form>
+                    {% endif %}
+                    {% if commande.statut in ['en_attente','validee'] and current_user.role in ['dash','super_admin','admin','rh','gerant','responsable_commune','responsable_quartier','responsable'] %}
+                    <form method="post" action="{{ url_for('commande_action', commande_id=commande.id, action='annuler') }}" class="inline">
+                        <button class="btn small danger" type="submit">Annuler</button>
+                    </form>
+                    {% endif %}
+                    </div>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucune commande.</p>
+    {% endif %}
+</div>
+{% endblock %}

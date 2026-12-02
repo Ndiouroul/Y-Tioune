@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}Connexion{% endblock %}
+{% block content %}
+<div class="login-wrap">
+    <div class="card">
+        <div class="brand"><span class="logo">Y</span> Maison d'incubation</div>
+        <h2>Connexion</h2>
+        <p class="muted">Accédez à votre espace selon votre rôle.</p>
+        <form method="post" action="{{ url_for('login') }}">
+            <input type="hidden" name="next" value="{{ request.args.get('next', '') }}">
+            <div class="mb">
+                <label for="username">Identifiant</label>
+                <input id="username" name="username" value="{{ username or '' }}" required autofocus>
+            </div>
+            <div class="mb">
+                <label for="password">Mot de passe</label>
+                <input id="password" type="password" name="password" required>
+            </div>
+            <button class="btn" type="submit">Se connecter</button>
+        </form>
+        <p class="help mt">Comptes de démo : admin/admin123, rh/rh123, resp1/resp123,
+        agent1/agent123, extra1/extra123.</p>
+    </div>
+</div>
+{% endblock %}

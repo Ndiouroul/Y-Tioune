@@ -1,70 +1,115 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Maison d'Incubation - Détail Client</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 800px; margin: 2rem; }
-        .card { border: 1px solid #ddd; padding: 1.5rem; margin: 1rem 0; border-radius: 4px; }
-        .palier-bloque { border-left: 4px solid #dc3545; }
-        .palier-normal { border-left: 4px solid #28a745; }
-        .table { width: 100%; border-collapse: collapse; margin: 1rem 0; }
-        .table th, .table td { border: 1px solid #ccc; padding: 0.5rem; text-align: left; }
-        .table th { background: #f8f9fa; }
-    </style>
-</head>
-<body>
-    <h1>Détail Client {{ client_id }}</h1>
-    
-    {% set infos = infos %}
-    
-    <div class="card palier-normal">
-        <h3>Profil Client</h3>
-        <p><strong>Nom :</strong> {{ infos.nom }} {{ infos.prenom }}</p>
-        <p><strong>Adresse :</strong> {{ infos.adresse }}</p>
-        <p><strong>Date inscription :</strong> {{ infos.date_inscription }}</p>
-        
-        <p><strong>Palier actuel :</strong> <span class="badge badge-ok">{{ infos.palier }}</span></p>
-        <p><strong>Plafond max :</strong> {{ infos.plafond_max_f }} F</p>
-        <p><strong>État :</strong> {{ infos.etat }}</p>
-        
-        {% if infos.a_pret_en_cours %}
-            <p><strong>Prêt en cours :</strong> Oui</p>
-            <p><strong>Montant emprunté :</strong> {{ pret_emprunte if 'pret_emprunte' in infos else 'N/A' }} F</p>
-        {% endif %}
-        
-        <p><strong>Consecutifs en règle :</strong> {{ infos.compte_rds_consecutifs }}</p>
+{% extends "base.html" %}
+{% block title %}Client {{ client.nom_complet }}{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>{{ client.nom_complet }}</h1>
+        <p class="subtitle">{{ client.adresse or 'Adresse non renseignée' }}</p>
     </div>
-    
-    <hr>
-    
+    <div class="flex">
+        {% if not client.valide and current_user.role in ['admin', 'agent'] %}
+        <form method="post" action="{{ url_for('client_valider', client_id=client.id) }}" class="inline">
+            <button class="btn" type="submit">Valider le compte</button>
+        </form>
+        {% endif %}
+        {% if (client.palier == -1 or client.bloque) and current_user.role == 'admin' %}
+        <form method="post" action="{{ url_for('client_rehabiliter', client_id=client.id) }}" class="inline">
+            <button class="btn danger" type="submit">Réhabiliter (admin)</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="grid grid-3">
+    <div class="card kpi">
+        <span class="label">Palier</span>
+        <span class="value">{{ client.palier }}</span>
+        <span class="hint">{{ palier_info.libelle }} · plafond {{ "{:,}".format(palier_info.plafond_francs or 0).replace(',', ' ') }} F</span>
+    </div>
+    <div class="card kpi">
+        <span class="label">Prêts consécutifs en règle</span>
+        <span class="value">{{ client.compte_rds }} / 3</span>
+        <span class="hint">Une montée de palier tous les 3 prêts soldés à temps</span>
+    </div>
+    <div class="card kpi">
+        <span class="label">Compte</span>
+        <span class="value">{% if client.valide %}Validé{% else %}En attente{% endif %}</span>
+        <span class="hint">Inscrit le {{ client.created_at.strftime('%d/%m/%Y') }}</span>
+    </div>
+</div>
+
+<div class="grid grid-2">
     <div class="card">
-        <h3>Historique de Progression</h3>
-        <table class="table">
-            <thead>
-                <tr><th>Palier</th><th>Plafond (F)</th><th>Action</th></tr>
-            </thead>
+        <h2>Identité et pièces</h2>
+        <table>
+            <tr><th>Nom</th><td>{{ client.nom }}</td></tr>
+            <tr><th>Prénom</th><td>{{ client.prenom }}</td></tr>
+            <tr><th>Adresse</th><td>{{ client.adresse or '—' }}</td></tr>
+            <tr><th>Agent</th><td>{{ client.agent.nom_complet if client.agent else '—' }}</td></tr>
+            <tr><th>Point</th><td>{{ client.point.nom if client.point else '—' }}</td></tr>
+            <tr><th>Photo de profil</th><td>
+                {% if client.photo_profil %}<a href="{{ url_for('client_photo', client_id=client.id, kind='profil') }}" target="_blank">Voir</a>
+                {% else %}—{% endif %}</td></tr>
+            <tr><th>Carte d'identité</th><td>
+                {% if client.photo_identite %}<a href="{{ url_for('client_photo', client_id=client.id, kind='identite') }}" target="_blank">Voir</a>
+                {% else %}—{% endif %}</td></tr>
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Prêt en cours</h2>
+        {% if pret_actif %}
+        <table>
+            <tr><th>Montant</th><td>{{ "{:,}".format(pret_actif.montant).replace(',', ' ') }} F</td></tr>
+            <tr><th>Remboursé</th><td>{{ "{:,}".format(pret_actif.montant_rembourse).replace(',', ' ') }} F</td></tr>
+            <tr><th>Restant</th><td><strong>{{ "{:,}".format(pret_actif.montant_restant).replace(',', ' ') }} F</strong></td></tr>
+            <tr><th>Date d'accord</th><td>{{ pret_actif.date_accord }}</td></tr>
+            <tr><th>Échéance</th><td>{{ pret_actif.date_echeance }} ({{ pret_actif.jours_ecoules }} jours écoulés)</td></tr>
+            <tr><th>Statut</th><td><span class="badge {% if pret_actif.statut == 'bloque' %}danger{% elif pret_actif.statut == 'en_retard' %}warn{% else %}ok{% endif %}">{{ pret_actif.statut }}</span></td></tr>
+        </table>
+        {% if current_user.role in ['admin', 'responsable'] %}
+        <h3 class="mt">Enregistrer un paiement</h3>
+        <form method="post" action="{{ url_for('pret_paiement', pret_id=pret_actif.id) }}">
+            <div class="form-grid">
+                <div>
+                    <label for="montant">Montant (F)</label>
+                    <input id="montant" name="montant" type="number" min="1"
+                           max="{{ pret_actif.montant_restant }}" value="{{ pret_actif.montant_restant }}" required>
+                </div>
+                <div>
+                    <label for="date_paiement">Date</label>
+                    <input id="date_paiement" name="date_paiement" type="date" value="{{ today }}" required>
+                </div>
+            </div>
+            <button class="btn mt" type="submit">Valider le paiement</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <p class="empty">Aucun prêt en cours.</p>
+        {% endif %}
+    </div>
+</div>
+
+<div class="card">
+    <h2>Historique des prêts</h2>
+    {% if historique %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>#</th><th>Accord</th><th>Montant</th><th>Remboursé</th><th>Statut</th><th></th></tr></thead>
             <tbody>
-                {% for palier_data in palier_info %}
-                    <tr>
-                        <td>{{ palier_data.valeur }}</td>
-                        <td>{{ palier_data.plafond_francs|default('N/A') }}</td>
-                        <td>{{ palier_data.libelle }}</td>
-                    </tr>
-                {% endfor %}
+            {% for pret in historique %}
+            <tr>
+                <td>{{ pret.id }}</td>
+                <td>{{ pret.date_accord }}</td>
+                <td>{{ "{:,}".format(pret.montant).replace(',', ' ') }} F</td>
+                <td>{{ "{:,}".format(pret.montant_rembourse).replace(',', ' ') }} F</td>
+                <td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td>
+                <td><a class="btn small secondary" href="{{ url_for('pret_detail', pret_id=pret.id) }}">Détail</a></td>
+            </tr>
+            {% endfor %}
             </tbody>
         </table>
     </div>
-    
-    {% if infos.a_pret_en_cours %}
-        <hr>
-        <div class="card palier-bloque">
-            <h3>Prêt en Cours</h3>
-            <p><strong>Date contrat :</strong> {{ pret_contrat if 'pret_contrat' in pret else 'N/A' }}</p>
-            <p><strong>Date échéance :</strong> {{ pret_echeance if 'pret_echeance' in pret else 'N/A' }}</p>
-            <p><strong>Montant restant :</strong> {{ pret_restant if 'pret_restant' in pret else 'N/A' }} F</p>
-            <p><strong>Dernier paiement :</strong> {{ dernier_paiement if 'dernier_paiement' in pret else 'Non enregistré' }}</p>
-        </div>
-    {% endif %}
-</body>
-</html>
+    {% else %}<p class="empty">Aucun prêt enregistré.</p>{% endif %}
+</div>
+{% endblock %}

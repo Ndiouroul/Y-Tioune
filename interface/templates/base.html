@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}Maison d'incubation{% endblock %} — Y-Tioune</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+</head>
+<body>
+    <header class="topbar">
+        <a class="brand" href="{{ url_for('index') }}">
+            <span class="logo">Y</span> Maison d'incubation
+        </a>
+        {% if current_user %}
+        <nav class="nav">
+            {% for endpoint, label, _ in nav %}
+            <a href="{{ url_for(endpoint) }}"
+               class="{% if request.endpoint == endpoint %}active{% endif %}">{{ label }}</a>
+            {% endfor %}
+        </nav>
+        <div class="userbox">
+            <span>{{ current_user.nom_complet }}</span>
+            <span class="role">{{ role_label(current_user.role) }}</span>
+            <a href="{{ url_for('logout') }}">Déconnexion</a>
+        </div>
+        {% endif %}
+    </header>
+
+    <main class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="flash {{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer>Maison d'incubation — Y-Tioune · Flask · architecture hexagonale</footer>
+</body>
+</html>

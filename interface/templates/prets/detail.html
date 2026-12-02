@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}Prêt #{{ pret.id }}{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>Prêt #{{ pret.id }}</h1>
+        <p class="subtitle">
+            <a href="{{ url_for('client_detail', client_id=pret.client.id) }}">{{ pret.client.nom_complet }}</a>
+            · palier {{ pret.client.palier }} ({{ palier_info.libelle }})
+        </p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('prets_list') }}">Retour aux prêts</a>
+</div>
+
+<div class="grid grid-2">
+    <div class="card">
+        <h2>Détail</h2>
+        <table>
+            <tr><th>Produit</th><td>{{ pret.produit.nom if pret.produit else '—' }} × {{ pret.quantite }}</td></tr>
+            <tr><th>Montant</th><td>{{ "{:,}".format(pret.montant).replace(',', ' ') }} F</td></tr>
+            <tr><th>Remboursé</th><td>{{ "{:,}".format(pret.montant_rembourse).replace(',', ' ') }} F</td></tr>
+            <tr><th>Restant</th><td><strong>{{ "{:,}".format(pret.montant_restant).replace(',', ' ') }} F</strong></td></tr>
+            <tr><th>Date d'accord</th><td>{{ pret.date_accord }}</td></tr>
+            <tr><th>Échéance (15 j)</th><td>{{ pret.date_echeance }}</td></tr>
+            <tr><th>Jours écoulés</th><td>{{ pret.jours_ecoules }}</td></tr>
+            <tr><th>Statut</th><td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td></tr>
+            {% if pret.date_solde %}<tr><th>Soldé le</th><td>{{ pret.date_solde }}</td></tr>{% endif %}
+        </table>
+    </div>
+
+    <div class="card">
+        <h2>Paiements</h2>
+        {% if pret.paiements %}
+        <div class="table-wrap"><table>
+            <thead><tr><th>Date</th><th>Montant</th><th>Par</th></tr></thead>
+            <tbody>
+            {% for paiement in pret.paiements|sort(attribute='date_paiement') %}
+            <tr><td>{{ paiement.date_paiement }}</td>
+                <td>{{ "{:,}".format(paiement.montant).replace(',', ' ') }} F</td>
+                <td>{{ paiement.enregistre_par if paiement.enregistre_par else '—' }}</td></tr>
+            {% endfor %}
+            </tbody>
+        </table></div>
+        {% else %}<p class="empty">Aucun paiement enregistré.</p>{% endif %}
+
+        {% if pret.est_actif and current_user.role in ['admin', 'responsable'] %}
+        <h3 class="mt">Enregistrer un paiement</h3>
+        <form method="post" action="{{ url_for('pret_paiement', pret_id=pret.id) }}">
+            <div class="form-grid">
+                <div>
+                    <label for="montant">Montant (F)</label>
+                    <input id="montant" name="montant" type="number" min="1"
+                           max="{{ pret.montant_restant }}" value="{{ pret.montant_restant }}" required>
+                </div>
+                <div>
+                    <label for="date_paiement">Date</label>
+                    <input id="date_paiement" name="date_paiement" type="date" value="{{ today }}" required>
+                </div>
+            </div>
+            <button class="btn mt" type="submit">Valider</button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

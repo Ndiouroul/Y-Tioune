@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Factures fournisseurs{% endblock %}
+{% block content %}
+<h1>Factures fournisseurs</h1>
+<p class="subtitle">À partir du coût global d'un lot, la plateforme calcule le prix
+unitaire de base (kg, litre, sachet, pièce) et met à jour le catalogue.</p>
+
+<div class="card">
+    <h2>Enregistrer une facture</h2>
+    <form method="post" action="{{ url_for('factures_list') }}">
+        <div class="form-grid">
+            <div>
+                <label for="fournisseur">Fournisseur *</label>
+                <input id="fournisseur" name="fournisseur" required>
+            </div>
+            <div>
+                <label for="reference">Référence</label>
+                <input id="reference" name="reference" placeholder="FA-2026-002">
+            </div>
+            <div>
+                <label for="date_facture">Date</label>
+                <input id="date_facture" name="date_facture" type="date" value="{{ today }}">
+            </div>
+        </div>
+
+        <h3 class="mt">Lignes de facture</h3>
+        <p class="help">Laissez une ligne vide pour l'ignorer. Le prix unitaire est
+        calculé automatiquement : coût total ÷ (nombre de colis × contenu par colis).</p>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr><th>Produit existant</th><th>Désignation</th><th>Colis</th>
+                        <th>Contenu / colis</th><th>Unité</th><th>Coût total (F)</th>
+                        <th>Marge %</th></tr>
+                </thead>
+                <tbody>
+                {% for index in range(1, 6) %}
+                <tr>
+                    <td>
+                        <select name="produit_id_{{ index }}">
+                            <option value="">— nouveau produit —</option>
+                            {% for produit in produits %}
+                            <option value="{{ produit.id }}">{{ produit.nom }}</option>
+                            {% endfor %}
+                        </select>
+                    </td>
+                    <td><input name="designation_{{ index }}" placeholder="Riz parfumé"></td>
+                    <td><input name="nombre_colis_{{ index }}" type="number" min="1" value="1"></td>
+                    <td><input name="contenu_{{ index }}" type="number" min="0.01" step="0.01" value="1"></td>
+                    <td>
+                        <select name="unite_{{ index }}">
+                            <option value="kg">kg</option>
+                            <option value="litre">litre</option>
+                            <option value="sachet">sachet</option>
+                            <option value="pièce">pièce</option>
+                            <option value="carton">carton</option>
+                            <option value="sac">sac</option>
+                        </select>
+                    </td>
+                    <td><input name="cout_{{ index }}" type="number" min="0" value="0"></td>
+                    <td><input name="marge_{{ index }}" type="number" min="0" step="0.1" value="20"></td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        <button class="btn mt" type="submit">Enregistrer la facture</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Factures enregistrées</h2>
+    {% if factures %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>#</th><th>Date</th><th>Fournisseur</th><th>Référence</th>
+                <th>Montant</th><th>Lignes</th><th></th></tr></thead>
+            <tbody>
+            {% for facture in factures %}
+            <tr>
+                <td>{{ facture.id }}</td>
+                <td>{{ facture.date_facture }}</td>
+                <td>{{ facture.fournisseur }}</td>
+                <td>{{ facture.reference or '—' }}</td>
+                <td>{{ "{:,}".format(facture.montant_total).replace(',', ' ') }} F</td>
+                <td>{{ facture.lignes|length }}</td>
+                <td><a class="btn small secondary" href="{{ url_for('facture_detail', facture_id=facture.id) }}">Détail</a></td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="empty">Aucune facture enregistrée.</p>{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}Page introuvable{% endblock %}
+{% block content %}
+<div class="card">
+    <h1>404 — Page introuvable</h1>
+    <p class="muted">La page demandée n'existe pas.</p>
+    <a class="btn" href="{{ url_for('dashboard') if current_user else url_for('index') }}">Retour</a>
+</div>
+{% endblock %}

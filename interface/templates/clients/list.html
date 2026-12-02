@@ -1,0 +1,55 @@
+{% extends "base.html" %}
+{% block title %}Clients{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>Clients</h1>
+        <p class="subtitle">{{ clients|length }} client(s) dans votre périmètre.</p>
+    </div>
+    {% if current_user.role in ['admin', 'agent'] %}
+    <a class="btn" href="{{ url_for('clients_inscrire') }}">Inscrire un client</a>
+    {% endif %}
+</div>
+
+<div class="card">
+    {% if clients %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Client</th><th>Adresse</th><th>Palier</th>
+                    <th>Prêts en règle</th><th>Compte</th><th>Prêt en cours</th><th></th></tr>
+            </thead>
+            <tbody>
+            {% for client in clients %}
+                <tr>
+                    <td><a href="{{ url_for('client_detail', client_id=client.id) }}">{{ client.nom_complet }}</a></td>
+                    <td>{{ client.adresse or '—' }}</td>
+                    <td>
+                        {% if client.palier == -1 %}<span class="badge danger">Bloqué</span>
+                        {% else %}<span class="badge">{{ client.palier }}</span>{% endif %}
+                    </td>
+                    <td>{{ client.compte_rds }} / 3</td>
+                    <td>{% if client.valide %}<span class="badge ok">validé</span>
+                        {% else %}<span class="badge warn">en attente</span>{% endif %}</td>
+                    <td>
+                        {% if actifs[client.id] %}
+                            <span class="badge warn">{{ actifs[client.id].montant_restant }} F restants</span>
+                        {% else %}<span class="muted">—</span>{% endif %}
+                    </td>
+                    <td>
+                        {% if not client.valide and current_user.role in ['admin', 'agent'] %}
+                        <form method="post" action="{{ url_for('client_valider', client_id=client.id) }}" class="inline">
+                            <button class="btn small" type="submit">Valider</button>
+                        </form>
+                        {% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucun client pour le moment.</p>
+    {% endif %}
+</div>
+{% endblock %}

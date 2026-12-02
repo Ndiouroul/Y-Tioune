@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Activation du compte{% endblock %}
+{% block content %}
+<div class="login-wrap">
+    <div class="card">
+        {% if utilisateur %}
+        <div class="brand"><span class="logo">Y</span> Activation</div>
+        <h1>Finaliser mon compte</h1>
+        <p class="muted">
+            Compte <strong>{{ utilisateur.username }}</strong> —
+            {{ role_label(utilisateur.role) }}.
+            Définissez votre mot de passe et complétez vos informations.
+        </p>
+        <form method="post" action="{{ url_for('activation', token=token) }}">
+            <div class="mb">
+                <label for="password">Mot de passe *</label>
+                <input id="password" name="password" type="password" minlength="6" required>
+                <p class="help">6 caractères minimum.</p>
+            </div>
+            <div class="mb">
+                <label for="confirmation">Confirmation *</label>
+                <input id="confirmation" name="confirmation" type="password" minlength="6" required>
+            </div>
+            <div class="form-grid">
+                <div>
+                    <label for="prenom">Prénom</label>
+                    <input id="prenom" name="prenom" value="{{ utilisateur.prenom }}">
+                </div>
+                <div>
+                    <label for="nom">Nom</label>
+                    <input id="nom" name="nom" value="{{ utilisateur.nom }}">
+                </div>
+                <div>
+                    <label for="telephone">Téléphone</label>
+                    <input id="telephone" name="telephone" value="{{ utilisateur.telephone }}">
+                </div>
+                <div>
+                    <label for="adresse">Adresse</label>
+                    <input id="adresse" name="adresse" value="{{ utilisateur.adresse }}">
+                </div>
+            </div>
+            <button class="btn mt" type="submit">Activer mon compte</button>
+        </form>
+        {% else %}
+        <h1>Lien invalide</h1>
+        <p class="muted">Ce lien d'activation est invalide ou a expiré. Contactez
+        votre responsable pour obtenir un nouveau lien.</p>
+        <a class="btn" href="{{ url_for('login') }}">Se connecter</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

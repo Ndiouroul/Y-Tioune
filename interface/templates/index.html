@@ -1,45 +1,51 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Y-Tioune — Maison d'Incubation</title>
-    <style>
-        body { font-family: Arial, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
-        h1 { margin-bottom: 0.2rem; }
-        .subtitle { color: #666; margin-top: 0; }
-        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 2rem; }
-        .card { border: 1px solid #ddd; border-radius: 8px; padding: 1.2rem; }
-        .card h3 { margin-top: 0; }
-        a.button { display: inline-block; margin-top: 0.8rem; padding: 0.5rem 0.9rem;
-                   background: #0d6efd; color: white; text-decoration: none; border-radius: 4px; }
-        a.button.secondary { background: #6c757d; }
-    </style>
-</head>
-<body>
-    <h1>Y-Tioune</h1>
-    <p class="subtitle">Maison d'incubation — gestion des paliers et des prêts</p>
-
-    <div class="grid">
-        <div class="card">
-            <h3>Clients</h3>
-            <p>Inscrire un nouveau client et consulter son palier.</p>
-            <a class="button" href="{{ url_for('client_inscrire') }}">Inscrire un client</a>
-        </div>
-        <div class="card">
-            <h3>Prêts</h3>
-            <p>Accorder un prêt selon le palier et le stock disponible.</p>
-            <a class="button" href="{{ url_for('pret_accorder') }}">Accorder un prêt</a>
-        </div>
-        <div class="card">
-            <h3>Tableau de bord</h3>
-            <p>Suivre l'activité, les paliers et les retards.</p>
-            <a class="button secondary" href="{{ url_for('dashboard') }}">Ouvrir le dashboard</a>
-        </div>
-        <div class="card">
-            <h3>API</h3>
-            <p>État de santé de l'application.</p>
-            <a class="button secondary" href="{{ url_for('health') }}">/health</a>
-        </div>
+{% extends "base.html" %}
+{% block title %}Accueil{% endblock %}
+{% block content %}
+<div class="hero">
+    <h1>Maison d'incubation</h1>
+    <p>
+        Plateforme de gestion d'activité de vente et de distribution, avec un système
+        de prêts de produits à paliers. Gérez les points de vente, les stocks, les
+        clients et le niveau de confiance de chacun.
+    </p>
+    <div class="flex mt">
+        <a class="btn" href="{{ url_for('login') }}">Se connecter</a>
     </div>
-</body>
-</html>
+</div>
+
+<div class="grid grid-3 mt">
+    <div class="card">
+        <h3>Paliers et prêts</h3>
+        <p class="muted">De 15 000 F à 150 000 F, avec progression après trois prêts
+        consécutifs soldés dans les délais.</p>
+    </div>
+    <div class="card">
+        <h3>Retards et blocage</h3>
+        <p class="muted">Rétrogradation hebdomadaire automatique, marge de trois jours,
+        blocage au palier -1 et réhabilitation par l'admin.</p>
+    </div>
+    <div class="card">
+        <h3>Rôles et analyses</h3>
+        <p class="muted">Admin, RH, responsables de point, agents de terrain et comptes
+        Extra pour les analyses socio-économiques et l'export.</p>
+    </div>
+</div>
+
+<div class="card">
+    <h2>Comptes de démonstration</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Rôle</th><th>Identifiant</th><th>Mot de passe</th></tr></thead>
+            <tbody>
+                <tr><td>Admin</td><td><code>admin</code></td><td><code>admin123</code></td></tr>
+                <tr><td>RH</td><td><code>rh</code></td><td><code>rh123</code></td></tr>
+                <tr><td>Responsable de point</td><td><code>resp1</code></td><td><code>resp123</code></td></tr>
+                <tr><td>Agent de terrain</td><td><code>agent1</code></td><td><code>agent123</code></td></tr>
+                <tr><td>Compte Extra</td><td><code>extra1</code></td><td><code>extra123</code></td></tr>
+            </tbody>
+        </table>
+    </div>
+    <p class="help">Les clients disposent aussi d'un compte (identifiant affiché lors de
+    l'inscription, mot de passe initial <code>client123</code>).</p>
+</div>
+{% endblock %}

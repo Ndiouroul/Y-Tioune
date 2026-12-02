@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Stock et actif{% endblock %}
+{% block content %}
+<h1>Stock et actif global</h1>
+<p class="subtitle">Suivi du stock global, des inventaires par point et du plafond de
+prêts (actif global / 5).</p>
+
+<div class="grid grid-4">
+    <div class="card kpi"><span class="label">Valeur du stock</span>
+        <span class="value">{{ "{:,}".format(situation.valeur_stock).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Prêts en cours</span>
+        <span class="value">{{ "{:,}".format(situation.prets_en_cours).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Liquidités</span>
+        <span class="value">{{ "{:,}".format(situation.liquidites).replace(',', ' ') }} F</span></div>
+    <div class="card kpi"><span class="label">Plafond global</span>
+        <span class="value">{{ "{:,}".format(situation.plafond_global).replace(',', ' ') }} F</span></div>
+</div>
+
+<div class="card">
+    <h2>Stock global</h2>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Produit</th><th>Catégorie</th><th>Stock global</th>
+                <th>Prix d'achat</th><th>Valeur</th></tr></thead>
+            <tbody>
+            {% for produit in produits %}
+            <tr>
+                <td>{{ produit.nom }}</td>
+                <td>{{ produit.categorie }}</td>
+                <td>{{ produit.stock_global }}</td>
+                <td>{{ "{:,}".format(produit.prix_achat).replace(',', ' ') }} F</td>
+                <td>{{ "{:,}".format(produit.stock_global * produit.prix_achat).replace(',', ' ') }} F</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+
+{% for point in points %}
+<div class="card">
+    <h2>{{ point.nom }} — inventaire</h2>
+    {% if inventaires[point.id] %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Produit</th><th>Quantité</th><th>Valeur (achat)</th></tr></thead>
+            <tbody>
+            {% for ligne in inventaires[point.id] %}
+            <tr><td>{{ ligne.produit.nom }}</td><td>{{ ligne.quantite }}</td>
+                <td>{{ "{:,}".format(ligne.valeur).replace(',', ' ') }} F</td></tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="empty">Aucun produit.</p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

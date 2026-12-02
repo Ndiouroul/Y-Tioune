@@ -349,17 +349,71 @@ Les règles de la section 6 vivent dans `domain/prets/` sous forme de fonctions 
 
 ## 11. Installation et lancement
 
-> Cette section sera complétée à partir du bootstrap existant.
+### Prérequis
+
+- Docker et Docker Compose.
+- Aucune installation Python sur la machine hôte n'est nécessaire : toutes les
+  dépendances sont installées dans l'image.
+
+### Lancement
 
 ```bash
 # Cloner le dépôt
-git clone <url-du-depot>
-cd maison-d-incubation
+git clone https://github.com/Ndiouroul/Y-Tioune.git
+cd Y-Tioune
 
-# Configuration : variables d'environnement, accès aux bases, SeaweedFS (à compléter)
+# Configuration (facultative : les valeurs par défaut fonctionnent en local)
+cp .env.example .env
 
-# Lancement des conteneurs (à adapter à ton bootstrap)
-docker compose up --build
+# Construire et lancer l'interface (port 5000)
+docker compose up --build -d flask
+
+# Vérifier
+curl http://localhost:5000/health
+```
+
+L'application est ensuite disponible sur **http://localhost:5000/**.
+
+Pour activer le **traitement planifié des retards** (README §6.9) en continu :
+
+```bash
+docker compose up -d scheduler
+```
+
+Le traitement peut aussi être déclenché manuellement depuis le tableau de bord
+par un compte admin (bouton « Traiter les retards maintenant »).
+
+### Comptes de démonstration
+
+| Rôle | Identifiant | Mot de passe |
+|---|---|---|
+| Admin | `admin` | `admin123` |
+| RH | `rh` | `rh123` |
+| Responsable de point | `resp1` | `resp123` |
+| Agent de terrain | `agent1` | `agent123` |
+| Compte Extra | `extra1` | `extra123` |
+
+Les clients disposent aussi d'un compte : l'identifiant est affiché lors de
+l'inscription (`client<id>`) et le mot de passe initial est `client123`.
+
+### Données
+
+- **Par défaut** : base SQLite dans le volume `storage/` (`storage/ytioune.db`),
+  ce qui permet de démarrer sans base externe.
+- **PostgreSQL** : définir `DATABASE_URL` (ou `POSTGRES_DSN`) dans `.env`, par
+  exemple `postgresql+psycopg2://cons:cons@postgres:5432/y_tioune`. Les tables
+  sont créées automatiquement au démarrage.
+- **SeaweedFS** : les photos de profil et de carte d'identité sont stockées dans
+  le bucket `y-tioune-documents` (repli local dans `storage/uploads/` si
+  SeaweedFS n'est pas joignable).
+- **Redpanda / ArangoDB** : services du bootstrap, disponibles pour les
+  traitements et analyses à venir.
+
+### Tests rapides
+
+```bash
+# Les règles métier sont pures et testables sans base
+python -c "from interface.domain.prets import *; print(palier_apres_retard(5, 77))"
 ```
 
 ---

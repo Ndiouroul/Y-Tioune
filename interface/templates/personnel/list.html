@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Personnel{% endblock %}
+{% block content %}
+<h1>Personnel</h1>
+<p class="subtitle">Chaque niveau recrute le niveau inférieur : Super Admin → gérants /
+RH, gérant → responsable de commune, responsable de commune → responsable de quartier,
+responsable de quartier / RH → responsable de point ou agent. Les comptes Extra sont
+limités à {{ max_extra }} et créés par l'administration.</p>
+
+<div class="card">
+    <h2>Créer un compte</h2>
+    <p class="help">Le compte reste inactif jusqu'à l'utilisation du lien d'activation
+    (7 jours). Laissez le mot de passe vide pour laisser le titulaire le définir.</p>
+    <form method="post" action="{{ url_for('personnel_list') }}">
+        <div class="form-grid">
+            <div>
+                <label for="role">Rôle *</label>
+                <select id="role" name="role" required>
+                    {% for role in roles_disponibles %}
+                    <option value="{{ role }}">{{ role_label(role) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="username">Identifiant *</label>
+                <input id="username" name="username" required>
+            </div>
+            <div>
+                <label for="password">Mot de passe</label>
+                <input id="password" name="password" type="password" minlength="6">
+            </div>
+            <div>
+                <label for="nom">Nom</label>
+                <input id="nom" name="nom">
+            </div>
+            <div>
+                <label for="prenom">Prénom</label>
+                <input id="prenom" name="prenom">
+            </div>
+            <div>
+                <label for="email">E-mail</label>
+                <input id="email" name="email" type="email">
+            </div>
+            <div>
+                <label for="telephone">Téléphone</label>
+                <input id="telephone" name="telephone">
+            </div>
+            <div>
+                <label for="adresse">Adresse</label>
+                <input id="adresse" name="adresse">
+            </div>
+            <div>
+                <label for="point_id">Point (responsable / agent)</label>
+                <select id="point_id" name="point_id">
+                    <option value="">—</option>
+                    {% for point in points %}
+                    <option value="{{ point.id }}">{{ point.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="departement_id">Département</label>
+                <select id="departement_id" name="departement_id">
+                    <option value="">—</option>
+                    {% for departement in departements %}
+                    <option value="{{ departement.id }}">{{ departement.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="commune_id">Commune</label>
+                <select id="commune_id" name="commune_id">
+                    <option value="">—</option>
+                    {% for commune in communes %}
+                    <option value="{{ commune.id }}">{{ commune.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="quartier_id">Quartier</label>
+                <select id="quartier_id" name="quartier_id">
+                    <option value="">—</option>
+                    {% for quartier in quartiers %}
+                    <option value="{{ quartier.id }}">{{ quartier.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <button class="btn mt" type="submit">Créer le compte</button>
+    </form>
+</div>
+
+<div class="card">
+    <h2>Comptes existants</h2>
+    {% if personnel %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Rattachement</th>
+                <th>Contact</th><th>État</th></tr></thead>
+            <tbody>
+            {% for user in personnel %}
+            <tr>
+                <td>{{ user.nom_complet }}</td>
+                <td><code>{{ user.username }}</code></td>
+                <td>{{ role_label(user.role) }}</td>
+                <td>
+                    {% if user.point %}Point : {{ user.point.nom }}<br>{% endif %}
+                    {% if user.departement %}{{ user.departement.nom }}{% endif %}
+                    {% if user.commune %} / {{ user.commune.nom }}{% endif %}
+                    {% if user.quartier %} / {{ user.quartier.nom }}{% endif %}
+                    {% if not user.point and not user.departement and not user.commune and not user.quartier %}—{% endif %}
+                </td>
+                <td>{{ user.email or '—' }}{% if user.telephone %}<br>{{ user.telephone }}{% endif %}</td>
+                <td>{% if user.actif %}<span class="badge ok">actif</span>{% else %}<span class="badge danger">en attente</span>{% endif %}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}<p class="empty">Aucun compte.</p>{% endif %}
+</div>
+{% endblock %}

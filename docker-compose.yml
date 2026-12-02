@@ -45,9 +45,13 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
       POSTGRES_HOST: postgres
       ARANGO_HOST: http://arango:8529
-      MODEL_GENERATIVE_URL: http://model_generative:5001
+      MODEL_GENERATIVE_URL: ${MODEL_GENERATIVE_URL:-http://model_generative:5001}
+      MODEL_GENERATIVE_MODEL: ${MODEL_GENERATIVE_MODEL:-local-model}
+      MODEL_GENERATIVE_API_KEY: ${MODEL_GENERATIVE_API_KEY:-}
+      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-20}
       MODEL_PREDICTION_URL: http://model_predictive:5002
 #      MODEL_RL_URL: http://model_rl:5004
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5000}
     command: gunicorn --worker-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 "interface.web.app:create_app()"
     depends_on:
       postgres:
@@ -56,8 +60,56 @@ services:
         condition: service_started
       redpanda:
         condition: service_started
+      seaweedfs:
+        condition: service_healthy
 
   
+  # --- TRAITEMENT PLANIFIÉ DES RETARDS (README §6.9) ---
+  scheduler:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.flask
+    container_name: y-tioune-scheduler
+    restart: unless-stopped
+    command: python -m interface.scheduler
+    volumes:
+      - ./storage:/app/storage
+    env_file:
+      - .env
+    environment:
+      SEAWEED_ENDPOINT: http://seaweedfs:8333
+      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
+      RETARDS_INTERVAL_SECONDS: 86400
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+
+  # --- MICROSERVICE COMPTABILITÉ (readme_md.md §7) ---
+  comptabilite:
+    build:
+      context: .
+      dockerfile: dockerfiles/Dockerfile.flask
+    container_name: y-tioune-comptabilite
+    restart: unless-stopped
+    command: python -m interface.comptabilite_service
+    ports:
+      - "${COMPTA_PORT:-5010}:5010"
+    volumes:
+      - ./storage:/app/storage
+    env_file:
+      - .env
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
+      KAFKA_EVENTS_TOPIC: y-tioune.events
+      KAFKA_COMPTA_GROUP: y-tioune-comptabilite
+      COMPTA_PORT: 5010
+      STORAGE_PATH: /app/storage
+    depends_on:
+      redpanda:
+        condition: service_started
+      seaweedfs:
+        condition: service_healthy
+
   # --- COUCHE TRAITEMENT TEMPS RÉEL ---
   processing:
     build:
@@ -95,7 +147,7 @@ services:
     env_file:
       - .env
     ports:
-      - "5432:5432"
+      - "${POSTGRES_HOST_PORT:-5434}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -111,7 +163,7 @@ services:
     environment:
       ARANGO_ROOT_PASSWORD: ${ARANGO_ROOT_PASSWORD}
     ports:
-      - "8529:8529"
+      - "${ARANGO_HOST_PORT:-8531}:8529"
     volumes:
       - arango_data:/var/lib/arangodb3
 
@@ -125,9 +177,9 @@ services:
       - -dir=/data
       - -master.volumeSizeLimitMB=1024
     ports:
-      - "${SEAWEED_S3_PORT:-8336}:8333"
-      - "${SEAWEED_MASTER_PORT:-9336}:9333"
-      - "${SEAWEED_FILER_PORT:-8891}:8888"
+      - "${SEAWEED_S3_PORT:-8335}:8333"
+      - "${SEAWEED_MASTER_PORT:-9335}:9333"
+      - "${SEAWEED_FILER_PORT:-8890}:8888"
     volumes:
       - seaweed_data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
@@ -153,9 +205,9 @@ services:
       - --kafka-addr
       - internal://0.0.0.0:9092,external://0.0.0.0:19092
       - --advertise-kafka-addr
-      - internal://redpanda_broker:9092,external://localhost:19092
+      - internal://redpanda_broker:9092,external://localhost:19094
     ports:
-      - "19092:19092"
+      - "${REDPANDA_EXTERNAL_PORT:-19094}:19094"
     volumes:
       - redpanda_data:/var/lib/redpanda
 

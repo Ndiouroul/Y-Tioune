@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}Produits{% endblock %}
+{% block content %}
+<h1>Produits</h1>
+<p class="subtitle">Catalogue des produits et stock global. L'approvisionnement des
+points de vente se fait depuis la page « Points de vente ».</p>
+
+{% if current_user.role in ['admin', 'rh'] %}
+<div class="card">
+    <h2>Nouveau produit</h2>
+    <form method="post" action="{{ url_for('produits_list') }}">
+        <div class="form-grid">
+            <div>
+                <label for="nom">Nom *</label>
+                <input id="nom" name="nom" required>
+            </div>
+            <div>
+                <label for="categorie">Catégorie</label>
+                <input id="categorie" name="categorie" value="denrée">
+            </div>
+            <div>
+                <label for="prix_achat">Prix d'achat (F)</label>
+                <input id="prix_achat" name="prix_achat" type="number" min="0" value="0" required>
+            </div>
+            <div>
+                <label for="prix_vente">Prix de vente (F)</label>
+                <input id="prix_vente" name="prix_vente" type="number" min="0" value="0" required>
+            </div>
+            <div>
+                <label for="stock_global">Stock global initial</label>
+                <input id="stock_global" name="stock_global" type="number" min="0" value="0" required>
+            </div>
+        </div>
+        <button class="btn mt" type="submit">Créer le produit</button>
+    </form>
+</div>
+{% endif %}
+
+<div class="card">
+    {% if produits %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Produit</th><th>Catégorie</th><th>Prix d'achat</th>
+                <th>Prix de vente</th><th>Stock global</th></tr></thead>
+            <tbody>
+            {% for produit in produits %}
+            <tr>
+                <td>{{ produit.nom }}</td>
+                <td>{{ produit.categorie }}</td>
+                <td>{{ "{:,}".format(produit.prix_achat).replace(',', ' ') }} F</td>
+                <td>{{ "{:,}".format(produit.prix_vente).replace(',', ' ') }} F</td>
+                <td>{{ produit.stock_global }}</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucun produit.</p>
+    {% endif %}
+</div>
+{% endblock %}
