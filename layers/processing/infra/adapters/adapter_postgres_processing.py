@@ -27,9 +27,9 @@ class AdapterPostgresProcessingYoutubeVideo(PortPostgresProcessingYoutubeVideo):
 
     def process_update_state_processing(self, doc):
         query = ("UPDATE ingestion_magnet SET processing = %s "
-                 "WHERE name_minio = %s")
+                 "WHERE name_seaweed = %s")
         query2 = ("UPDATE ingestion_youtube SET processing = %s "
-                 "WHERE name_minio = %s")
+                 "WHERE name_seaweed = %s")
         params = ('pending', doc['name'])
 
         return self.executor.fetch(query, params, self.conn), self.executor.fetch(query2, params, self.conn)
@@ -43,7 +43,7 @@ class AdapterPostgresProcessingFileFromFlask(PortPostgresProcessingFileFromFlask
 
     def process_update_state_processing_file(self, doc):
         query = ("UPDATE ingestion_flask_file SET processing = %s "
-                 "WHERE name_minio = %s")
+                 "WHERE name_seaweed = %s")
 
         params = (doc['status'], doc['name'])
 
@@ -61,7 +61,7 @@ class AdapterPostgresGeonamesProcessing(PortPostgresGeonamesProcessing):
         return self.executor.fetch_one(query, params, self.conn)
 
     def update_geonames_country_state(self, name):
-        query = "UPDATE ingestion_geonames SET processing = %s WHERE name_minio = %s"
+        query = "UPDATE ingestion_geonames SET processing = %s WHERE name_seaweed = %s"
         params = ('done', name)
 
         return self.executor.fetch(query, params, self.conn)
@@ -82,7 +82,7 @@ class AdapterPostgresEra5Processing(PortPostgresEra5ProcessingData):
 
     def proces_update_data_era5_state(self, name):
         query = ("UPDATE ingestion_era5 SET processing = %s "
-                 "WHERE name_minio = %s")
+                 "WHERE name_seaweed = %s")
         params = ('done', name)
 
         return self.executor.fetch(query, params, self.conn)

@@ -1,8 +1,8 @@
 from infra.adapters.adapter_postgres_processing import AdapterPostgresProcessingFile
-from infra.adapters.adapter_minio_processing import AdapterMinioProcessingFile
+from infra.adapters.adapter_seaweed_processing import AdapterSeaweedProcessingFile
 from infra.executors.postgres_executor_processing import PostgresExecutor
-from infra.executors.minio_executor_processing import MinioExecutor
-from connexion import PostgresConfig, MinioConfig
+from infra.executors.seaweed_executor_processing import SeaweedExecutor
+from connexion import PostgresConfig, SeaweedConfig
 from file_data.domaine.workers.worker_processing_file import WorkerProcessingFile
 from file_data.handler.producers.producer_processing import ProducerKafkaProcessing
 from file_data.service.service_processing_file import ServiceProcessingFile
@@ -11,13 +11,13 @@ from file_data.service.service_processing_file import ServiceProcessingFile
 class WrapperProcessingFile:
     def __init__(self):
         conn = PostgresConfig.create_connection()
-        client = MinioConfig.create_client()
+        client = SeaweedConfig.create_client()
 
         postgres_executor = PostgresExecutor()
-        minio_executor = MinioExecutor()
+        seaweed_executor = SeaweedExecutor()
 
         port_postgres = AdapterPostgresProcessingFile(conn, postgres_executor)
-        port_minio = AdapterMinioProcessingFile(client, minio_executor)
+        port_seaweed = AdapterSeaweedProcessingFile(client, seaweed_executor)
 
         producer_processing = ProducerKafkaProcessing()
 
@@ -26,7 +26,7 @@ class WrapperProcessingFile:
         )
         self.service = ServiceProcessingFile(
             port_postgres=port_postgres,
-            port_minio=port_minio,
+            port_seaweed=port_seaweed,
             producer=producer_processing
         )
 

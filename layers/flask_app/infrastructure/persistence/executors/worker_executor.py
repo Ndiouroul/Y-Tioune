@@ -1,5 +1,5 @@
 from workers.worker_get_countries import WorkerScrappingCountriesData
-from workers.worker_treatement_data_minio import WorkerTreatementDataMinio
+from workers.worker_treatement_data_seaweed import WorkerTreatementDataSeaweed
 from workers.worker_getting_data_meteo import WorkerGetDataMeteo
 from workers.worker_cleaning_data_meteo import WorkerCleaningDataMeteo
 
@@ -14,7 +14,7 @@ class WorkerExecutor:
 
 class WorkerExecutorTreatementData:
     def __init__(self):
-        self.worker = WorkerTreatementDataMinio()
+        self.worker = WorkerTreatementDataSeaweed()
 
     def process_treatement_countries(self, file, path):
         return self.worker.process_treatement_data_coutries(file, path)

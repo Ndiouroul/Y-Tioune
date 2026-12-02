@@ -1,7 +1,7 @@
 from abc import ABC, abstractmethod
 
 
-class PortMinioProcessingFileFromFlask(ABC):
+class PortSeaweedProcessingFileFromFlask(ABC):
     @abstractmethod
     def process_getting_file_by_name(self, doc):
         pass

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-class PortMinioGeonamesProcessing(ABC):
+class PortSeaweedGeonamesProcessing(ABC):
     @abstractmethod
     def process_getting_file(self, name, bucket):
         pass

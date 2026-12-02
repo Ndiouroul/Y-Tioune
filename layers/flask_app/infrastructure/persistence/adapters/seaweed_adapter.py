@@ -1,15 +1,15 @@
 import io
-from domaine.ports.minio_port import PortMionioIngestion
+from domaine.ports.seaweed_port import PortSeaweedIngestion
 import uuid, time
 from exceptions.exceptions import DomainException
 
 
-class AdapterMinioIngestion(PortMionioIngestion):
+class AdapterSeaweedIngestion(PortSeaweedIngestion):
     def __init__(self, client, executor):
         self.client = client
         self.executor = executor
 
-    def save_file_to_minio(self, file, type, code_name, bucket):
+    def save_file_to_seaweed(self, file, type, code_name, bucket):
         try:
             # 1. On lit directement les bytes depuis l'objet Flask FileStorage
             file_bytes = file.read()
@@ -19,7 +19,7 @@ class AdapterMinioIngestion(PortMionioIngestion):
                 file.seek(0)
                 file_bytes = file.read()
 
-            # 2. On l'envoie à ton executor MinIO
+            # 2. On l'envoie à ton executor SeaweedFS
             result = self.executor.put_object(
                 bucket_name=bucket,
                 object_name=code_name,
@@ -32,4 +32,4 @@ class AdapterMinioIngestion(PortMionioIngestion):
             return result
 
         except Exception as e:
-            raise DomainException(f"Echec sauvegarde minio : {e}")
+            raise DomainException(f"Echec sauvegarde seaweed : {e}")

@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-class PortMinioProcessingFile(ABC):
+class PortSeaweedProcessingFile(ABC):
     @abstractmethod
     def process_getting_uploaded_file(self, name):
         pass

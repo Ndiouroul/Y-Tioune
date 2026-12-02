@@ -111,7 +111,7 @@ class PostgresInitializer:
                     name_country VARCHAR(30),
                     year_data INTEGER DEFAULT 1974,
                     month_data INTEGER default 1,
-                    name_minio VARCHAR(50) default 'pending',
+                    name_seaweed VARCHAR(50) default 'pending',
                     status_era5 VARCHAR(9) DEFAULT 'pending',
                     bucket VARCHAR(30) default 'era5',
                     download_data_meteo VARCHAR(9) DEFAULT 'done',
@@ -126,7 +126,7 @@ class PostgresInitializer:
                     code VARCHAR(3),
                     code_3 VARCHAR(3),
                     name_country VARCHAR(50),
-                    name_minio VARCHAR(70) default 'pending',
+                    name_seaweed VARCHAR(70) default 'pending',
                     bucket VARCHAR(20) default 'geonames',
                     download_data_country VARCHAR(9) DEFAULT 'pending',
                     processing VARCHAR(9) default 'pending',
@@ -139,7 +139,7 @@ class PostgresInitializer:
                 CREATE TABLE IF NOT EXISTS ingestion_youtube(
                     id BIGSERIAL PRIMARY KEY,
                     url TEXT,
-                    name_minio VARCHAR(70) default 'pending',
+                    name_seaweed VARCHAR(70) default 'pending',
                     bucket VARCHAR(30) default 'youtube',
                     download VARCHAR(9) default 'pending',
                     processing VARCHAR(9) default 'pending',
@@ -152,7 +152,7 @@ class PostgresInitializer:
                 CREATE TABLE IF NOT EXISTS ingestion_magnet(
                     id BIGSERIAL PRIMARY KEY,
                     magnet TEXT default 'none',
-                    name_minio VARCHAR(50) default 'pending',
+                    name_seaweed VARCHAR(50) default 'pending',
                     name_file VARCHAR(255) default 'none',
                     bucket VARCHAR(30) default 'torrents',
                     download VARCHAR(9) default 'pending',
@@ -178,7 +178,7 @@ class PostgresInitializer:
             "ingestion_flask_file": """
                 CREATE TABLE IF NOT EXISTS ingestion_flask_file(
                     id BIGSERIAL PRIMARY KEY,
-                    name_minio VARCHAR(50) default 'pending',
+                    name_seaweed VARCHAR(50) default 'pending',
                     bucket VARCHAR(30) default 'file',
                     download VARCHAR(9) default 'pending',
                     processing VARCHAR(9) default 'pending',

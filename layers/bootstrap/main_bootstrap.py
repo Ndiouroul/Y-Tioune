@@ -1,5 +1,5 @@
 from config import prometheus
-from init_bootstrap.init_minio import MinioInitializer
+from init_bootstrap.init_seaweed import SeaweedInitializer
 from init_bootstrap.init_arango import ArangoInitializer
 from init_bootstrap.init_postgres import PostgresInitializer
 from init_bootstrap.init_airflow import AirflowInitializer
@@ -27,10 +27,10 @@ def main():
 
     try:
         # =========================
-        # MINIO INITIALIZATION
+        # SEAWEEDFS INITIALIZATION
         # =========================
-        minio_initializer = MinioInitializer()
-        minio_initializer.run()
+        seaweed_initializer = SeaweedInitializer()
+        seaweed_initializer.run()
 
         # =========================
         # ARANGO INITIALIZATION

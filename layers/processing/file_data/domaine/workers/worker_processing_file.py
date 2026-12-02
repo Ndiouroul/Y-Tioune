@@ -9,7 +9,7 @@ class WorkerProcessingFile:
 
     def worker_processing_file(self, payload):
         """
-        Reçoit le payload de téléchargement de MinIO, détecte le type de fichier,
+        Reçoit le payload de téléchargement de SeaweedFS, détecte le type de fichier,
         extrait et convertit le contenu en texte brut pour l'entraînement.
         """
         # 1. Vérification du statut de téléchargement précédent

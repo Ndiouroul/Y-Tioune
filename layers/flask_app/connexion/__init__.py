@@ -2,7 +2,8 @@ import os
 from arango import ArangoClient
 import psycopg2
 from psycopg2.extras import RealDictCursor
-from minio import Minio
+import boto3
+from botocore.config import Config as _BotoConfig
 
 
 class ArangoConfig:
@@ -66,26 +67,31 @@ class PostgresConfig:
         )
         return conn
 
-class MinioConfig:
-    """Configuration et helper pour MinIO"""
-    ENDPOINT = os.getenv("MINIO_ENDPOINT", "minio:9000")
-    ACCESS_KEY = os.getenv("MINIO_ACCESS_KEY", "minioadmin")
-    SECRET_KEY = os.getenv("MINIO_SECRET_KEY", "minioadmin")
-    BUCKET = os.getenv("MINIO_DATASETS_BUCKET", "datasets")
+class SeaweedConfig:
+    """Configuration et helper pour SeaweedFS (S3)."""
+    ENDPOINT = os.getenv("SEAWEED_ENDPOINT", "http://seaweedfs:8333")
+    ACCESS_KEY = os.getenv("SEAWEED_ACCESS_KEY", "cons")
+    SECRET_KEY = os.getenv("SEAWEED_SECRET_KEY", "cons-secret")
+    BUCKET = os.getenv("SEAWEED_DATASETS_BUCKET", "datasets")
+    REGION = os.getenv("SEAWEED_REGION", "us-east-1")
 
     @classmethod
     def create_client(cls):
-        """
-        Crée et renvoie un client MinIO prêt à l’emploi.
-        Exemple: client = MinioConfig.create_client()
-        """
-        client = Minio(
-            endpoint=cls.ENDPOINT,
-            access_key=cls.ACCESS_KEY,
-            secret_key=cls.SECRET_KEY,
-            secure=False  # True si HTTPS, False pour Docker en local
+        """Cr\u00e9e et renvoie un client SeaweedFS (S3) pr\u00eat \u00e0 l'emploi."""
+        client = boto3.client(
+            "s3",
+            endpoint_url=cls.ENDPOINT,
+            aws_access_key_id=cls.ACCESS_KEY,
+            aws_secret_access_key=cls.SECRET_KEY,
+            region_name=cls.REGION,
+            config=_BotoConfig(
+                signature_version="s3v4",
+                s3={"addressing_style": "path"},
+            ),
         )
-        # Vérifie et crée le bucket si nécessaire
-        if not client.bucket_exists(cls.BUCKET):
-            client.make_bucket(cls.BUCKET)
+        existing = {b["Name"] for b in client.list_buckets().get("Buckets", [])}
+        if cls.BUCKET not in existing:
+            client.create_bucket(Bucket=cls.BUCKET)
         return client
+
+

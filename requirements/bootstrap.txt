@@ -4,7 +4,7 @@ flask
 Flask-Mail
 redis
 python-arango
-minio
+boto3
 psycopg2-binary
 confluent-kafka
 apache-airflow==2.9.1

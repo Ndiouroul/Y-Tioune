@@ -29,7 +29,7 @@ class AdapterPostgresIngestion(PortIngestion):
 
     def save_ingestion_postgres_file(self, name, type_data, download):
         query = """
-            INSERT INTO ingestion_flask_file (name_minio, type_data, download)
+            INSERT INTO ingestion_flask_file (name_seaweed, type_data, download)
                 VALUES(%s, %s, %s)
                 """
         params=(name, type_data, download)

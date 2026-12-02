@@ -26,7 +26,7 @@ from typing import Dict, Any, Optional
 
 
 
-from ...application.use_cases import (
+from ..application.use_cases import (
 
     inscrire_client,
 
@@ -44,9 +44,9 @@ from ...application.use_cases import (
 
 )
 
-from ...domain.prets import get_palier_info
+from ..domain.prets import get_palier_info
 
-from ...ports import ClientPort, PretPort, PalierPort, DonnéesRelativesPort, StockDisponiblePort
+from ..ports import ClientPort, PretPort, PalierPort, DonnéesRelativesPort, StockDisponiblePort
 
 
 

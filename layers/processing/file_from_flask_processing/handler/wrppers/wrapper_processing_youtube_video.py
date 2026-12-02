@@ -1,10 +1,10 @@
 from infra.adapters.adapter_postgres_processing import AdapterPostgresProcessingFileFromFlask
-from infra.adapters.adapter_minio_processing import AdapterMinioProcessingFileFromFlask
+from infra.adapters.adapter_seaweed_processing import AdapterSeaweedProcessingFileFromFlask
 from infra.adapters.adapter_arango_processing import AdapterArangoProcessing
 from infra.executors.postgres_executor_processing import PostgresExecutor
-from infra.executors.minio_executor_processing import MinioExecutor
+from infra.executors.seaweed_executor_processing import SeaweedExecutor
 from infra.executors.arango_executor_processing import ArangoExecutor
-from connexion import PostgresConfig, MinioConfig, ArangoConfig
+from connexion import PostgresConfig, SeaweedConfig, ArangoConfig
 from file_from_flask_processing.domaine.workers.worker_processing_youtube_video import WorkerProcessingYoutubeVideo
 from file_from_flask_processing.domaine.workers.worker_processing_file_text_pdf import WorkerProcessing_text_file_text_pdf
 from file_from_flask_processing.handler.producers.producer_processing import ProducerKafkaProcessing
@@ -14,15 +14,15 @@ from file_from_flask_processing.service.service_processing_file_from_flask impor
 class WrapperProcessingYoutubeVideo:
     def __init__(self):
         conn = PostgresConfig.create_connection()
-        client = MinioConfig.create_client()
+        client = SeaweedConfig.create_client()
         conn_no = ArangoConfig.create_connection()
 
         postgres_executor = PostgresExecutor()
-        minio_executor = MinioExecutor()
+        seaweed_executor = SeaweedExecutor()
         arango_executor = ArangoExecutor()
 
         port_postgres = AdapterPostgresProcessingFileFromFlask(conn, postgres_executor)
-        port_minio = AdapterMinioProcessingFileFromFlask(client, minio_executor)
+        port_seaweed = AdapterSeaweedProcessingFileFromFlask(client, seaweed_executor)
         port_arango = AdapterArangoProcessing(conn_no, arango_executor)
 
         producer_processing = ProducerKafkaProcessing()
@@ -36,7 +36,7 @@ class WrapperProcessingYoutubeVideo:
         )
         self.service = ServiceProcessingYoutubeVideo(
             port_postgres=port_postgres,
-            port_minio=port_minio,
+            port_seaweed=port_seaweed,
             port_arango=port_arango,
             producer=producer_processing
         )

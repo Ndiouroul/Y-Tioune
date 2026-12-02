@@ -47,9 +47,9 @@ class WorkerProcessing_text_file_text_pdf:
             file_path = load.get("path")
             file_name = load.get("name", "document_sans_nom")
             bucket = load.get("bucket")
-            name_minio = load.get("name_minio")
+            name_seaweed = load.get("name_seaweed")
 
-            # Sécurité si le téléchargement MinIO avait déjà échoué
+            # Sécurité si le téléchargement SeaweedFS avait déjà échoué
             if load.get("status") == "Failed" or not file_path or not os.path.exists(file_path):
                 print(f"❌ [Worker] Fichier introuvable ou statut en échec pour : {file_name}")
                 return
@@ -87,7 +87,7 @@ class WorkerProcessing_text_file_text_pdf:
 
                 file_texte_payload = {
                     "name": file_name,
-                    "name_minio": name_minio,
+                    "name_seaweed": name_seaweed,
                     "bucket": bucket,
                     "status": "done",
                     "path": file_path

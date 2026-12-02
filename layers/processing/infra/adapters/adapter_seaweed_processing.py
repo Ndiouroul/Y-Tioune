@@ -1,12 +1,12 @@
-from file_data.domaine.ports.port_minio_processing_file import PortMinioProcessingFile
-from file_from_flask_processing.domaine.ports.port_minio_processing import PortMinioProcessingFileFromFlask
-from geonames_datas.domaine.ports.port_minio_goenames_processing import PortMinioGeonamesProcessing
-from era5_datas.domaine.ports.port_minio_era5_processing import PortMinioEra5Processing
+from file_data.domaine.ports.port_seaweed_processing_file import PortSeaweedProcessingFile
+from file_from_flask_processing.domaine.ports.port_seaweed_processing import PortSeaweedProcessingFileFromFlask
+from geonames_datas.domaine.ports.port_seaweed_goenames_processing import PortSeaweedGeonamesProcessing
+from era5_datas.domaine.ports.port_seaweed_era5_processing import PortSeaweedEra5Processing
 import os, io
 import tempfile
 
 
-class AdapterMinioProcessingFileFromFlask(PortMinioProcessingFileFromFlask):
+class AdapterSeaweedProcessingFileFromFlask(PortSeaweedProcessingFileFromFlask):
     def __init__(self, client, executor):
         self.client = client
         self.executor = executor
@@ -17,37 +17,33 @@ class AdapterMinioProcessingFileFromFlask(PortMinioProcessingFileFromFlask):
 
     def process_getting_file_by_name(self, doc):
         """
-        Récupère une vidéo depuis MinIO, la télécharge localement sur le disque
+        Récupère une vidéo depuis SeaweedFS, la télécharge localement sur le disque
         et retourne le dictionnaire attendu par le Worker contenant le 'path'.
         """
         # 1. Définir le chemin local où le fichier sera écrit
         local_file_path = os.path.join(self.download_dir, doc['name'])
 
         try:
-            print(f"📥 [MinIO] Téléchargement de l'objet '{doc['name']}' depuis le bucket '{doc['name']}'...")
+            print(f"📥 [SeaweedFS] Téléchargement de l'objet '{doc['name']}' depuis le bucket '{doc['name']}'...")
 
-            # 2. Utilisation de fget_object du SDK MinIO pour télécharger directement sur le disque
-            self.client.fget_object(
-                bucket_name=doc['bucket'],
-                object_name=doc['name'],
-                file_path=local_file_path
-            )
+            # 2. Utilisation de fget_object du SDK SeaweedFS pour télécharger directement sur le disque
+            self.client.download_file(Bucket=doc['bucket'], Key=doc['name'], Filename=local_file_path)
 
-            print(f"✅ [MinIO] Téléchargement réussi. Fichier disponible localement : {local_file_path}")
+            print(f"✅ [SeaweedFS] Téléchargement réussi. Fichier disponible localement : {local_file_path}")
 
             # 3. Retourner le format exact attendu par la liste de payload de ton Worker
             return local_file_path
 
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la récupération de l'objet '{doc['name']}': {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la récupération de l'objet '{doc['name']}': {e}")
 
             # En cas d'erreur, retourner un payload marqué en échec
             return None
 
     def clean_update_processed_file(self, doc):
         """
-        Supprime définitivement le fichier/dossier traité du bucket MinIO.
+        Supprime définitivement le fichier/dossier traité du bucket SeaweedFS.
         """
         try:
             name = doc['name']
@@ -58,37 +54,34 @@ class AdapterMinioProcessingFileFromFlask(PortMinioProcessingFileFromFlask):
             # Si 'name' contient déjà l'extension (.zip, .mp4, etc.), cette ligne ne changera rien.
             object_name = name if (name.endswith('.zip') or '.' in name) else f"{name}.zip"
 
-            print(f"🗑️ [MinIO] Tentative de suppression de l'objet '{object_name}' du bucket '{bucket}'...")
+            print(f"🗑️ [SeaweedFS] Tentative de suppression de l'objet '{object_name}' du bucket '{bucket}'...")
 
-            # Appel officiel au SDK MinIO pour supprimer l'objet
-            self.client.remove_object(
-                bucket_name=bucket,
-                object_name=object_name
-            )
+            # Appel officiel au SDK SeaweedFS pour supprimer l'objet
+            self.client.delete_object(Bucket=bucket, Key=object_name)
 
-            print(f"✅ [MinIO] Objet '{object_name}' supprimé avec succès.")
+            print(f"✅ [SeaweedFS] Objet '{object_name}' supprimé avec succès.")
             return True
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la suppression de l'objet : {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la suppression de l'objet : {e}")
             return False
 
 
     def process_save_processed_text(self, doc):
         """
         Reçoit le payload du texte extrait, le convertit en fichier texte brut (.txt)
-        et l'enregistre dans le bucket MinIO 'processed-data-text'.
+        et l'enregistre dans le bucket SeaweedFS 'processed-data-text'.
         """
         # 1. Vérification du statut du document
         if doc.get("status") != "done":
-            print(f"⚠️ [MinIO] Le document '{doc.get('name')}' a un statut en échec. Sauvegarde annulée.")
+            print(f"⚠️ [SeaweedFS] Le document '{doc.get('name')}' a un statut en échec. Sauvegarde annulée.")
             return False
 
         name = doc.get("name")
         extracted_text = doc.get("file")
 
         if not name or not extracted_text:
-            print("❌ [MinIO] Nom du fichier ou contenu textuel manquant dans le document.")
+            print("❌ [SeaweedFS] Nom du fichier ou contenu textuel manquant dans le document.")
             return False
 
         try:
@@ -103,27 +96,21 @@ class AdapterMinioProcessingFileFromFlask(PortMinioProcessingFileFromFlask):
             text_length = len(text_bytes)
 
             print(
-                f"📤 [MinIO] Envoi de '{destination_object_name}' ({text_length} octets) vers le bucket '{self.processed_file_bucket}'...")
+                f"📤 [SeaweedFS] Envoi de '{destination_object_name}' ({text_length} octets) vers le bucket '{self.processed_file_bucket}'...")
 
-            # 4. Upload direct dans MinIO
-            self.client.put_object(
-                bucket_name=self.processed_file_bucket,
-                object_name=destination_object_name,
-                data=text_stream,
-                length=text_length,
-                content_type="text/plain; charset=utf-8"
-            )
+            # 4. Upload direct dans SeaweedFS
+            self.client.put_object(Bucket=self.processed_file_bucket, Key=destination_object_name, Body=text_stream, ContentType="text/plain; charset=utf-8")
 
             print(
-                f"✅ [MinIO] Fichier sauvegardé avec succès dans le bucket '{self.processed_file_bucket}' sous le nom : {destination_object_name}")
+                f"✅ [SeaweedFS] Fichier sauvegardé avec succès dans le bucket '{self.processed_file_bucket}' sous le nom : {destination_object_name}")
             return True
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la sauvegarde du fichier traité : {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la sauvegarde du fichier traité : {e}")
             return False
 
 
-class AdapterMinioProcessingFile(PortMinioProcessingFile):
+class AdapterSeaweedProcessingFile(PortSeaweedProcessingFile):
     def __init__(self, client, executor):
         self.client = client
         self.executor = executor
@@ -137,16 +124,12 @@ class AdapterMinioProcessingFile(PortMinioProcessingFile):
         local_file_path = os.path.join(self.download_dir, name)
 
         try:
-            print(f"📥 [MinIO] Téléchargement de l'objet '{name}' depuis le bucket '{self.bucket_name}'...")
+            print(f"📥 [SeaweedFS] Téléchargement de l'objet '{name}' depuis le bucket '{self.bucket_name}'...")
 
-            # 2. Utilisation de fget_object du SDK MinIO pour télécharger directement sur le disque
-            self.client.fget_object(
-                bucket_name=self.bucket_name,
-                object_name=name,
-                file_path=local_file_path
-            )
+            # 2. Utilisation de fget_object du SDK SeaweedFS pour télécharger directement sur le disque
+            self.client.download_file(Bucket=self.bucket_name, Key=name, Filename=local_file_path)
 
-            print(f"✅ [MinIO] Téléchargement réussi. Fichier disponible localement : {local_file_path}")
+            print(f"✅ [SeaweedFS] Téléchargement réussi. Fichier disponible localement : {local_file_path}")
 
             # 3. Retourner le format exact attendu par la liste de payload de ton Worker
             return {
@@ -157,19 +140,19 @@ class AdapterMinioProcessingFile(PortMinioProcessingFile):
             }
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la récupération de l'objet '{name}': {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la récupération de l'objet '{name}': {e}")
 
             # En cas d'erreur, retourner un payload marqué en échec
             return {
                 "name": name,
                 "status": "Failed",
-                "error": f"Impossible de récupérer le fichier depuis MinIO: {str(e)}",
+                "error": f"Impossible de récupérer le fichier depuis SeaweedFS: {str(e)}",
                 "path": None
             }
 
     def clean_processed_file(self, doc):
         """
-        Supprime définitivement le fichier/dossier traité du bucket MinIO.
+        Supprime définitivement le fichier/dossier traité du bucket SeaweedFS.
         """
         try:
             name = doc['name']
@@ -180,23 +163,20 @@ class AdapterMinioProcessingFile(PortMinioProcessingFile):
             # Si 'name' contient déjà l'extension (.zip, .mp4, etc.), cette ligne ne changera rien.
             object_name = name if (name.endswith('.zip') or '.' in name) else f"{name}.zip"
 
-            print(f"🗑️ [MinIO] Tentative de suppression de l'objet '{object_name}' du bucket '{bucket}'...")
+            print(f"🗑️ [SeaweedFS] Tentative de suppression de l'objet '{object_name}' du bucket '{bucket}'...")
 
-            # Appel officiel au SDK MinIO pour supprimer l'objet
-            self.client.remove_object(
-                bucket_name=bucket,
-                object_name=object_name
-            )
+            # Appel officiel au SDK SeaweedFS pour supprimer l'objet
+            self.client.delete_object(Bucket=bucket, Key=object_name)
 
-            print(f"✅ [MinIO] Objet '{object_name}' supprimé avec succès.")
+            print(f"✅ [SeaweedFS] Objet '{object_name}' supprimé avec succès.")
             return True
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la suppression de l'objet : {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la suppression de l'objet : {e}")
             return False
 
 
-class AdapterMinioGeonamesProcessing(PortMinioGeonamesProcessing):
+class AdapterSeaweedGeonamesProcessing(PortSeaweedGeonamesProcessing):
     def __init__(self, client, executor):
         self.client = client
         self.executor = executor
@@ -208,19 +188,19 @@ class AdapterMinioGeonamesProcessing(PortMinioGeonamesProcessing):
         pass
 
 
-class AdapterMinioEra5Processing(PortMinioEra5Processing):
+class AdapterSeaweedEra5Processing(PortSeaweedEra5Processing):
     def __init__(self, client, executor):
         self.client = client
         self.executor = executor
 
     def process_getting_era5_file(self, doc):
         try:
-            print(f"📥 [MinIO] Téléchargement de l'objet '{doc['name']}' depuis le bucket '{doc['bucket']}'...")
+            print(f"📥 [SeaweedFS] Téléchargement de l'objet '{doc['name']}' depuis le bucket '{doc['bucket']}'...")
 
             return self.executor.get_object_ingestion_layer(doc['bucket'], doc['name'], self.client)
 
         except Exception as e:
-            print(f"❌ [MinIO] Erreur lors de la récupération de l'objet '{doc['name']}': {e}")
+            print(f"❌ [SeaweedFS] Erreur lors de la récupération de l'objet '{doc['name']}': {e}")
 
 
     def process_cleaning_era5_file(self, doc):

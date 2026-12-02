@@ -1,5 +1,22 @@
-node_modules/
+# Hidden files
+.*
+git_info
+!.gitignore
+
+# Cache files
 __pycache__/
-.env
-venv/
-*.pyc
+*.py[cod]
+*$py.class
+*.cache
+.cache/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+*.egg-info/
+.eggs/
+.npm/
+node_modules/.cache/
+
+# Model files
+*.gguf

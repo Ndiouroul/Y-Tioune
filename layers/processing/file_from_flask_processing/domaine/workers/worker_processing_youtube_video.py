@@ -29,7 +29,7 @@ class WorkerProcessingYoutubeVideo:
 
     def process_extracting_text_form_video(self, payload_list):
         """
-        Prend en entrée un dictionnaire unique (ou une liste) venant de MinIO.
+        Prend en entrée un dictionnaire unique (ou une liste) venant de SeaweedFS.
         Explore le contenu (vidéo, dossier, ZIP), extrait les conversations,
         supprime les fichiers du disque et renvoie le texte final.
         """
@@ -151,7 +151,7 @@ class WorkerProcessingYoutubeVideo:
                 # --- ÉTAPE 4 : NETTOYAGE ABSOLU DU DISQUE LOCAL ---
                 print(f"🧹 [IA Worker] Nettoyage des fichiers temporaires pour : {base_name}")
 
-                # 1. Suppression du fichier ou dossier initial téléchargé depuis MinIO
+                # 1. Suppression du fichier ou dossier initial téléchargé depuis SeaweedFS
                 if root_path and os.path.exists(root_path):
                     try:
                         if os.path.isdir(root_path):

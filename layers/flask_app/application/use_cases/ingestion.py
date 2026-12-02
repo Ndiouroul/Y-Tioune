@@ -1,14 +1,14 @@
 from gunicorn.dirty import worker
 import uuid, time
 from domaine.ports.postgres_port import PortIngestion
-from domaine.ports.minio_port import PortMionioIngestion
+from domaine.ports.seaweed_port import PortSeaweedIngestion
 from exceptions.exceptions import DomainException
 
 
 class ServiceScrapingMagnetVideo:
-    def __init__(self, port_postgres: PortIngestion, port_minio: PortMionioIngestion, producer):
+    def __init__(self, port_postgres: PortIngestion, port_seaweed: PortSeaweedIngestion, producer):
         self.port_postgres = port_postgres
-        self.port_minio = port_minio
+        self.port_seaweed = port_seaweed
         self.producer=producer
         self.worker = worker
 
@@ -18,7 +18,7 @@ class ServiceScrapingMagnetVideo:
             if k not in ["url_youtube", "magnet", 'torrent_url']:
                 for elt in v:
                     name = f"{k}-file-{uuid.uuid4().hex[:15]}-{int(time.time())}"
-                    if self.port_minio.save_file_to_minio(elt, k, name, 'file'):
+                    if self.port_seaweed.save_file_to_seaweed(elt, k, name, 'file'):
                         self.port_postgres.save_ingestion_postgres_file(name, k, "done")
                         payload = {'name': name, 'type': k, 'destination': 'processing', 'bucket': 'file'}
                         file_names.append(payload)

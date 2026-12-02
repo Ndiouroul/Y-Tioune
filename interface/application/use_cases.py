@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Optional, Dict, Any
 
-from ...domain.prets import (
+from ..domain.prets import (
     Palier,
     Palier as DomainPalier,
     etat_client,

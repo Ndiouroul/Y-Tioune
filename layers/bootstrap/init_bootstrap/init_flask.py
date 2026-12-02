@@ -19,7 +19,7 @@ class FlaskInitializer:
 
         """
         Inject external services into Flask app context.
-        Example: postgres, redis, minio, etc.
+        Example: postgres, redis, seaweed, etc.
         """
 
         for key, value in infra.items():

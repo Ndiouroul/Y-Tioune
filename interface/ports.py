@@ -10,7 +10,7 @@ from __future__ import annotations
 from typing import Optional, Dict, Any, List, Tuple
 from datetime import date
 
-from ...domain.prets import Palier, ServiceResult, EtatClient, get_palier_info
+from .domain.prets import Palier, ServiceResult, EtatClient, get_palier_info
 
 
 # ============================================================
@@ -102,7 +102,7 @@ class ClientPostgresAdapter:
         self.session = session
 
     def enregistrer_client(self, données: Dict[str, Any]) -> ServiceResult:
-        from ...application.use_cases import inscrire_client
+        from .application.use_cases import inscrire_client
         return inscrire_client(
             nom=données.get("nom", ""),
             prenom=données.get("prenom", ""),
@@ -111,7 +111,7 @@ class ClientPostgresAdapter:
 
     def get_etat_client(self, client_id: str) -> ServiceResult:
         # À implémenter : requête PostgreSQL
-        from ...application.use_cases import get_infos_client
+        from .application.use_cases import get_infos_client
         return get_infos_client(
             palier=0, compte_rds=0, a_pret=False
         )
@@ -126,7 +126,7 @@ class ArangoDBAdapter:
     def calculer_nouveau_palier(self, palier_actuel: int,
                                 est_soldé_dans_delai: bool,
                                 compte_rds_actuel: int) -> ServiceResult:
-        from ...application.use_cases import evaluer_progression_palier, appliquer_regles_retard
+        from .application.use_cases import evaluer_progression_palier, appliquer_regles_retard
         return evaluer_progression_palier(palier_actuel, est_soldé_dans_delai, compte_rds_actuel)
 
     def appliquer_retard_hebdomadaire(self, clients: List[Dict]) -> ServiceResult:

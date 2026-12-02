@@ -1,5 +1,5 @@
 from file_from_flask_processing.domaine.ports.port_postgres_processing import PortPostgresProcessingFileFromFlask
-from file_from_flask_processing.domaine.ports.port_minio_processing import PortMinioProcessingFileFromFlask
+from file_from_flask_processing.domaine.ports.port_seaweed_processing import PortSeaweedProcessingFileFromFlask
 from file_from_flask_processing.domaine.ports.port_arango_processing import PortArangoProcessing
 import os
 
@@ -7,12 +7,12 @@ import os
 class ServiceProcessingYoutubeVideo:
     def __init__(self,
                  port_postgres : PortPostgresProcessingFileFromFlask,
-                 port_minio : PortMinioProcessingFileFromFlask,
+                 port_seaweed : PortSeaweedProcessingFileFromFlask,
                  port_arango : PortArangoProcessing,
                  producer
                  ):
         self.port_postgres = port_postgres
-        self.port_minio = port_minio
+        self.port_seaweed = port_seaweed
         self.port_arango = port_arango
         self.producer = producer
 
@@ -20,7 +20,7 @@ class ServiceProcessingYoutubeVideo:
         load_text_pdf = []
         load_video = []
         for load in payload:
-            file_ = self.port_minio.process_getting_file_by_name(load)
+            file_ = self.port_seaweed.process_getting_file_by_name(load)
             if load['type'] in ['file_text', 'file_pdf']:
                 if file_ is not None:
                     load['path'] = file_
@@ -37,16 +37,16 @@ class ServiceProcessingYoutubeVideo:
 
 
     def service_updating_processed_text_file(self, payload):
-        res = self.port_minio.clean_update_processed_file(payload)
+        res = self.port_seaweed.clean_update_processed_file(payload)
         print(payload)
         if os.path.exists(payload["path"]):
             with open(payload['path'], "r", encoding="utf-8") as f:
                 retrieved_text = f.read()
                 payload['file'] = retrieved_text
         if res:
-            self.port_minio.process_save_processed_text(payload)
+            self.port_seaweed.process_save_processed_text(payload)
             self.port_postgres.process_update_state_processing_file(payload)
-            self.port_minio.clean_update_processed_file(payload)
+            self.port_seaweed.clean_update_processed_file(payload)
 
 
     # def start_new_processing_downloaded_file(self):
@@ -54,7 +54,7 @@ class ServiceProcessingYoutubeVideo:
     #     res = self.port_postgres_era5_processing.process_selecting_video_torrent(doc)
     #     if not res:
     #         res = self.port_postgres_era5_processing.process_selecting_video_youtube(doc)
-    #     file_movie = self.port_minio.process_getting_file_by_name(res['name_minio'])
+    #     file_movie = self.port_seaweed.process_getting_file_by_name(res['name_seaweed'])
     #     if file_movie['path'] is not None:
     #         self.producer.send_kafka_event("start-processing-downloaded-video", file_movie)
     #
@@ -75,7 +75,7 @@ class ServiceProcessingYoutubeVideo:
     #         }
     #
     #         self.port_arango.process_saving_conversation(conversations)
-    #         self.port_minio.clean_update_processed_file(doc)
+    #         self.port_seaweed.clean_update_processed_file(doc)
     #         self.port_postgres_era5_processing.process_update_state_processing(doc)
     #
     #         print(f"🧹 Suppression de '{name}' dans le bucket '{bucket}' effectuee avec succes !")

@@ -29,7 +29,7 @@ Il est responsable de :
 * vérifier ArangoDB
 * vérifier PostgreSQL
 * vérifier Redis
-* vérifier MinIO
+* vérifier SeaweedFS
 * initialiser SocketIO et Mail
 * construire un état global du système
 
@@ -76,7 +76,7 @@ Chaque service consomme et produit des événements sans dépendance directe.
 Responsable de :
 
 * collecter données externes (API, fichiers, torrents, climat, etc.)
-* stocker brut dans MinIO
+* stocker brut dans SeaweedFS
 * publier événements dans Kafka
 
 ---
@@ -90,7 +90,7 @@ Responsable de :
 * enrichir les données
 * construire des features
 * écrire dans ArangoDB (graph structure)
-* stocker dans MinIO
+* stocker dans SeaweedFS
 
 ---
 
@@ -141,7 +141,7 @@ Il apprend une politique d’action optimale basée sur :
 ## 9. Couche stockage
 
 * PostgreSQL : données structurées transactionnelles
-* MinIO : stockage brut (fichiers, datasets, logs)
+* SeaweedFS : stockage brut (fichiers, datasets, logs)
 * Redis : cache et état temporaire
 
 ---

@@ -10,7 +10,7 @@
 //                 <div id="data" class="flex p-2 gap-3 w-full h-55 justify-around">
 //                     <fieldset id="data-fieldset" class="w-full f-full flex gap-3 ">
 //                         <legend class="font-bold text-blue-600 pb-2">Datas ...</legend>
-//                         <div id="minio" class="rounded-2xl shadow-md bg-white w-full h-full transform-all duration-300 hover:scale-102 hover:shadow-lg cursor-pointer"></div>
+//                         <div id="seaweed" class="rounded-2xl shadow-md bg-white w-full h-full transform-all duration-300 hover:scale-102 hover:shadow-lg cursor-pointer"></div>
 //                         <div id="arango" class="rounded-2xl shadow-md bg-white w-full h-full transform-all duration-300 hover:scale-102 hover:shadow-lg cursor-pointer"></div>
 //                         <div id="trained-with" class="rounded-2xl shadow-md bg-white w-full h-full transform-all duration-300 hover:scale-102 hover:shadow-lg cursor-pointer"></div>
 //                         <div id="new" class="rounded-2xl shadow-md bg-white w-full h-full transform-all duration-300 hover:scale-102 hover:shadow-lg cursor-pointer"></div>

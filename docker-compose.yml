@@ -17,7 +17,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
       POSTGRES_HOST: postgres
       ARANGO_HOST: http://arango:8529
-      MINIO_ENDPOINT: minio:9000
+      SEAWEED_ENDPOINT: http://seaweedfs:8333
     depends_on:
       postgres:
         condition: service_healthy
@@ -25,7 +25,7 @@ services:
         condition: service_started
       redpanda:
         condition: service_started
-      minio:
+      seaweedfs:
         condition: service_healthy
 
   # --- COUCHE API INTERFACE ---
@@ -78,7 +78,7 @@ services:
       KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
       POSTGRES_HOST: postgres
       ARANGO_HOST: http://arango:8529
-      MINIO_ENDPOINT: minio:9000
+      SEAWEED_ENDPOINT: http://seaweedfs:8333
     depends_on:
       postgres:
         condition: service_healthy
@@ -165,6 +165,7 @@ services:
 volumes:
   postgres_data:
   arango_data:
-  minio_data:
+  seaweed_data:
   redpanda_data:
   flask_storage:
+  processing_storage:
