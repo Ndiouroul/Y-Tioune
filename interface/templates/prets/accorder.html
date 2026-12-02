@@ -4,41 +4,56 @@
     <meta charset="UTF-8">
     <title>Maison d'Incubation - Accorder Prêt</title>
     <style>
-        body { font-family: Arial, sans-serif; max-width: 600px; margin: 2rem; }
+        body { font-family: Arial, sans-serif; max-width: 640px; margin: 2rem auto; padding: 0 1rem; }
         .form-group { margin-bottom: 1rem; }
-        .error { color: red; margin-bottom: 1rem; }
+        .error { color: #b00020; background: #fdecea; padding: 0.8rem; border-radius: 4px; margin-bottom: 1rem; }
+        .success { color: #155724; background: #d4edda; padding: 0.8rem; border-radius: 4px; margin-bottom: 1rem; }
         .info { background: #f0f0f0; padding: 1rem; border-radius: 4px; }
+        label { display: block; margin-bottom: 0.3rem; }
+        input { width: 100%; padding: 0.5rem; box-sizing: border-box; }
+        button { margin-top: 1rem; padding: 0.6rem 1rem; background: #0d6efd; color: white; border: none; border-radius: 4px; cursor: pointer; }
+        .back { display: inline-block; margin-top: 1.5rem; color: #0d6efd; }
     </style>
 </head>
 <body>
     <h2>Accorder un Prêt</h2>
-    
-    <div class="info">
-        <strong>Client actuel :</strong> Palier {{ result.client_palier }} ({{ result.plafond_francs }} F max)</br>
-        <strong>Montant demandé :</strong> {{ result.montant_emprunte }} F
-    </div>
-    
-    {% if result.est_autorise %}
-        <p>✅ Prêt accordé !</p>
-        <p>Date d'accord : {{ result.date_contractation }}</p>
-        <p>Date d'échéance : {{ result.date_echeance }}</p>
-        <p>Jours restants : {{ result.jours_restants }}</p>
-    {% else %}
-        <p class="erreur">❌ {{ result.message }}</p>
+
+    {% if erreur %}
+        <div class="error">❌ {{ erreur }}</div>
     {% endif %}
-    
-    <hr>
-    <h3>Conditions vérifiées :</h3>
-    <ul>
-        <li>Client non bloqué : {{ "OUI" if result.est_autorise else "NON" }}</li>
-        <li>Montant ≤ plafond palier : {{ "OUI" if result.est_autorise else "NON" }}</li>
-        <li>Limite globale respectée : {{ "OUI" if result.est_autorise else "NON" }}</li>
-        <li>Stock disponible : {{ "OUI" if result.stock_disponible else "NON" }}</li>
-    </ul>
-    
-    <form action="{{ url_for('pret_paiement') }}" method="post" style="margin-top: 2rem;">
-        <input type="hidden" name="client_palier" value="{{ result.client_palier }}">
-        <button type="submit" style="background: #28a745; color: white; border: none; padding: 0.5rem 1rem;">Enregistrer le prêt</button>
-    </form>
+
+    {% if result %}
+        <div class="success">✅ Prêt accordé !</div>
+        <div class="info">
+            <p><strong>Palier client :</strong> {{ result.client_palier }}</p>
+            {% if palier_info %}
+                <p><strong>Plafond du palier :</strong> {{ palier_info.plafond_francs }} F</p>
+            {% endif %}
+            <p><strong>Montant emprunté :</strong> {{ result.montant_emprunte }} F</p>
+            <p><strong>Date d'accord :</strong> {{ result.date_contractation }}</p>
+            <p><strong>Date d'échéance :</strong> {{ result.date_echeance }}</p>
+            <p><strong>Jours restants :</strong> {{ result.jours_restants }}</p>
+        </div>
+
+        <form action="{{ url_for('pret_paiement') }}" method="post">
+            <input type="hidden" name="montant" value="{{ result.montant_emprunte }}">
+            <input type="hidden" name="date_paiement" value="{{ result.date_contractation }}">
+            <button type="submit">Enregistrer un paiement</button>
+        </form>
+    {% else %}
+        <form method="post" action="">
+            <div class="form-group">
+                <label for="client_palier">Palier du client *</label>
+                <input type="number" id="client_palier" name="client_palier" min="-1" max="5" value="0" required>
+            </div>
+            <div class="form-group">
+                <label for="montant">Montant demandé (F) *</label>
+                <input type="number" id="montant" name="montant" min="1" required>
+            </div>
+            <button type="submit">Accorder le prêt</button>
+        </form>
+    {% endif %}
+
+    <a class="back" href="{{ url_for('index') }}">← Retour à l'accueil</a>
 </body>
 </html>

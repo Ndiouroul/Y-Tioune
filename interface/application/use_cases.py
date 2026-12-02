@@ -7,13 +7,14 @@ These are the "services" that coordinate between ports (interfaces) and domain.
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Optional, Dict, Any
 
 from ..domain.prets import (
     Palier,
     Palier as DomainPalier,
-    etat_client,
+    ServiceResult,
+    evaluer_etat_client,
     peut_emprunter,
     peut_augmenter_palier,
     applique_retard,
@@ -22,25 +23,8 @@ from ..domain.prets import (
     est_dans_delai,
     client_peut_remonter_palier,
     get_palier_info,
-    mise_a_jour_palier_après_remboursement,
+    mise_a_jour_palier_apres_remboursement,
 )
-
-
-class ServiceResult:
-    """Résultat standardisé d'un service : succès ou échec avec messages."""
-
-    def __init__(self, ok: bool, message: str = "", data: Optional[Dict] = None,
-                 erreur_code: Optional[str] = None):
-        self.ok = ok
-        self.message = message
-        self.data = data or {}
-        self.erreur_code = erreur_code
-
-    def __bool__(self):
-        return self.ok
-
-    def __repr__(self):
-        return f"ServiceResult(ok={self.ok}, code={self.erreur_code})"
 
 
 # ============================================================
@@ -60,7 +44,7 @@ def inscrire_client(nom: str, prenom: str, adresse: str,
         date_inscription = date.today()
 
     # Création du client avec état par défaut
-    etat_initial = etat_client(palier=0, compte_rds=0, a_pret=False)
+    etat_initial = evaluer_etat_client(palier=0, compte_rds=0, a_pret=False)
 
     data = {
         "nom": nom,
@@ -178,16 +162,26 @@ def evaluer_progression_palier(palier_actuel: int, nouveau_est_soldé: bool,
 
     Règle: 3 prêts consécutifs en règle = palier +1.
     """
-    peut_monter, nouveau_palier = peut_augmenter_palier(palier_actuel, nouveau_est_soldé)
+    # Compteur de prêts consécutifs en règle : 3 => montée d'un palier.
+    if nouveau_est_soldé:
+        compte_rds = min(ancien_compte_rds + 1, 3)
+    else:
+        compte_rds = 0
+
+    peut_monter = nouveau_est_soldé and compte_rds >= 3 and palier_actuel < 5
+    nouveau_palier = palier_actuel + 1 if peut_monter else palier_actuel
+    if peut_monter:
+        compte_rds = 0
 
     data = {
         "palier_actuel": palier_actuel,
-        "nouveau_palier_possible": nouveau_palier,
+        "nouveau_palier": nouveau_palier,
         "peut_monter": peut_monter,
         "ancien_compte_rds": ancien_compte_rds,
+        "compte_rds_consecutifs": compte_rds,
     }
 
-    if peut_monter and nouveau_palier > palier_actuel:
+    if peut_monter:
         data["message"] = f"Félicitations ! Le client monte au palier {nouveau_palier}"
     else:
         data["message"] = "Pas encore éligible à la montée de palier"
@@ -281,7 +275,7 @@ def gerer_client_bloqué(palier_actuel: int, dette_soldée: bool,
 def get_infos_client(palier: int, compte_rds: int, a_pret: bool,
                      jours_ecoule_pret: Optional[int] = None) -> ServiceResult:
     """Retourne un résumé des informations du client pour affichage."""
-    etat = etat_client(palier, compte_rds, a_pret)
+    etat = evaluer_etat_client(palier, compte_rds, a_pret)
     infos_palier = get_palier_info(palier)
 
     data = {

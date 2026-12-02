@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Y-Tioune — Maison d'Incubation</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 760px; margin: 2rem auto; padding: 0 1rem; }
+        h1 { margin-bottom: 0.2rem; }
+        .subtitle { color: #666; margin-top: 0; }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 2rem; }
+        .card { border: 1px solid #ddd; border-radius: 8px; padding: 1.2rem; }
+        .card h3 { margin-top: 0; }
+        a.button { display: inline-block; margin-top: 0.8rem; padding: 0.5rem 0.9rem;
+                   background: #0d6efd; color: white; text-decoration: none; border-radius: 4px; }
+        a.button.secondary { background: #6c757d; }
+    </style>
+</head>
+<body>
+    <h1>Y-Tioune</h1>
+    <p class="subtitle">Maison d'incubation — gestion des paliers et des prêts</p>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Clients</h3>
+            <p>Inscrire un nouveau client et consulter son palier.</p>
+            <a class="button" href="{{ url_for('client_inscrire') }}">Inscrire un client</a>
+        </div>
+        <div class="card">
+            <h3>Prêts</h3>
+            <p>Accorder un prêt selon le palier et le stock disponible.</p>
+            <a class="button" href="{{ url_for('pret_accorder') }}">Accorder un prêt</a>
+        </div>
+        <div class="card">
+            <h3>Tableau de bord</h3>
+            <p>Suivre l'activité, les paliers et les retards.</p>
+            <a class="button secondary" href="{{ url_for('dashboard') }}">Ouvrir le dashboard</a>
+        </div>
+        <div class="card">
+            <h3>API</h3>
+            <p>État de santé de l'application.</p>
+            <a class="button secondary" href="{{ url_for('health') }}">/health</a>
+        </div>
+    </div>
+</body>
+</html>

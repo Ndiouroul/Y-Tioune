@@ -130,6 +130,7 @@ class ArangoDBAdapter:
         return evaluer_progression_palier(palier_actuel, est_soldé_dans_delai, compte_rds_actuel)
 
     def appliquer_retard_hebdomadaire(self, clients: List[Dict]) -> ServiceResult:
+        from .application.use_cases import appliquer_regles_retard
         # Traite tous clients selon les règles de retard
         résultats = []
         for c in clients:

@@ -26,6 +26,6 @@ COPY . /app
 # Port Flask
 EXPOSE 5000
 
-# MODIFICATION : Lancement via Gunicorn avec le mode gthread
-# Structure : gunicorn --worker-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 dossier.fichier:variable_app
-CMD ["gunicorn", "--worker-class", "gthread", "--workers", "1", "--threads", "100", "-b", "0.0.0.0:5000", "flask_app.main_flask:app"]
+# Lancement via Gunicorn avec le mode gthread.
+# On sert l'application "Maison d'incubation" (interface/web/app.py) via sa factory.
+CMD ["gunicorn", "--worker-class", "gthread", "--workers", "1", "--threads", "100", "-b", "0.0.0.0:5000", "interface.web.app:create_app()"]

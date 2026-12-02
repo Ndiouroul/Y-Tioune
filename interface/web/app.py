@@ -18,11 +18,18 @@ from __future__ import annotations
 
 
 
+import os
+
 from flask import Flask, request, jsonify, render_template, redirect, url_for, session
 
 from datetime import date, datetime
 
 from typing import Dict, Any, Optional
+
+
+TEMPLATES_DIR = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "templates"
+)
 
 
 
@@ -64,7 +71,7 @@ def create_app(config=None) -> Flask:
 
 
 
-    app = Flask(__name__)
+    app = Flask(__name__, template_folder=TEMPLATES_DIR)
 
     app.config.from_mapping(
 
@@ -93,6 +100,16 @@ def create_app(config=None) -> Flask:
         """Page d'accueil - sélecteur de rôle."""
 
         return render_template("index.html")
+
+
+
+    @app.route("/health")
+
+    def health():
+
+        """Health check minimal (utilisé par Docker)."""
+
+        return jsonify({"status": "ok", "service": "y-tioune-interface"})
 
 
 
@@ -224,7 +241,7 @@ def create_app(config=None) -> Flask:
 
                 session["pret_en_cours"] = result.data
 
-                return render_template("prets/accorde.html",
+                return render_template("prets/accorder.html",
 
                                        result=result.data,
 
@@ -240,7 +257,7 @@ def create_app(config=None) -> Flask:
 
                 400
 
-            return render_template("prets/accorder.html")
+        return render_template("prets/accorder.html")
 
 
 

@@ -38,7 +38,6 @@ services:
     ports:
       - "5000:5000"
     volumes:
-      - ./layers/flask_app:/app
       - ./storage:/app/storage
     env_file:
       - .env
@@ -49,7 +48,7 @@ services:
       MODEL_GENERATIVE_URL: http://model_generative:5001
       MODEL_PREDICTION_URL: http://model_predictive:5002
 #      MODEL_RL_URL: http://model_rl:5004
-    command: gunicorn --workers-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 main_flask:app
+    command: gunicorn --worker-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 "interface.web.app:create_app()"
     depends_on:
       postgres:
         condition: service_healthy

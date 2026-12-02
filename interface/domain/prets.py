@@ -10,7 +10,24 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 from enum import Enum
-from typing import Optional
+from typing import Any, Dict, Optional
+
+
+class ServiceResult:
+    """Résultat standardisé d'un service : succès ou échec avec messages."""
+
+    def __init__(self, ok: bool, message: str = "", data: Optional[Dict[str, Any]] = None,
+                 erreur_code: Optional[str] = None):
+        self.ok = ok
+        self.message = message
+        self.data = data or {}
+        self.erreur_code = erreur_code
+
+    def __bool__(self):
+        return self.ok
+
+    def __repr__(self):
+        return f"ServiceResult(ok={self.ok}, code={self.erreur_code})"
 
 
 class Palier(Enum):
@@ -210,11 +227,17 @@ def evaluer_etat_client(palier: int, compte_rds: int, a_pret: bool) -> EtatClien
         return EtatClient.BLOQUE
     if a_pret:
         return EtatClient.PRET_EN_COURS
-    if palier == 0 and compte_rds == 0:
-        return EtatClient.GRID_ZERO
-    if palier >= 1:
-        return EtatClient(f"GRID_{palier}")
-    return EtatClient.GRID_ZERO
+    mapping = {
+        0: EtatClient.GRID_ZERO,
+        1: EtatClient.GRID_UN,
+        2: EtatClient.GRID_DEUX,
+        3: EtatClient.GRID_TROIS,
+        4: EtatClient.GRID_QUATRE,
+        5: EtatClient.GRID_CINQ,
+    }
+    if palier in mapping:
+        return mapping[palier]
+    return EtatClient.GRID_CINQ if palier > 5 else EtatClient.GRID_ZERO
 
 
 def mise_a_jour_palier_apres_remboursement(
