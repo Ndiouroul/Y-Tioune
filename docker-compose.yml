@@ -92,8 +92,6 @@ services:
     container_name: y-tioune-comptabilite
     restart: unless-stopped
     command: python -m interface.comptabilite_service
-    ports:
-      - "${COMPTA_PORT:-5010}:5010"
     volumes:
       - ./storage:/app/storage
     env_file:
