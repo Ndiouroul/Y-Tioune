@@ -57,6 +57,8 @@ from ..domain.roles import (
     roles_pour,
 )
 from ..infra.db import (
+    AuditLog,
+    CashSession,
     Client,
     Commande,
     Commune,
@@ -66,11 +68,15 @@ from ..infra.db import (
     Inventaire,
     LigneCommande,
     LigneFacture,
+    Merchant,
+    Notification,
     Paiement,
+    PhoneVerification,
     PointDeVente,
     Pret,
     Produit,
     Quartier,
+    StockMovement,
     Utilisateur,
     Vente,
 )
@@ -160,6 +166,30 @@ def lister_utilisateurs(session, acteur=None) -> List[Utilisateur]:
     return query.order_by(Utilisateur.role, Utilisateur.nom).all()
 
 
+def lister_nominations_en_attente(session, acteur=None) -> List[Utilisateur]:
+    if _role(acteur) not in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN):
+        return []
+    return (session.query(Utilisateur)
+            .filter(Utilisateur.validation_statut == "en_attente")
+            .order_by(Utilisateur.created_at.desc()).all())
+
+
+def valider_nomination(session, user_id: int, acteur=None) -> ServiceResult:
+    if _role(acteur) not in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN):
+        return ServiceResult(False, "Validation réservée à l'administrateur/propriétaire", erreur_code="DROIT_REFUSE")
+    user = session.get(Utilisateur, user_id)
+    if not user:
+        return ServiceResult(False, "Utilisateur introuvable")
+    user.validation_statut = "valide"
+    user.valide_par = acteur.id
+    user.valide_le = datetime.utcnow()
+    if not user.activation_token:
+        user.actif = True
+    session.commit()
+    journaliser(session, "user.validate_nomination", acteur, "utilisateur", user.id, user.role)
+    return ServiceResult(True, f"Nomination validée pour {user.username}.", data={"id": user.id})
+
+
 def _generer_activation(user: Utilisateur, jours: int = 7) -> str:
     token = secrets.token_urlsafe(32)
     user.activation_token = token
@@ -196,6 +226,11 @@ def creer_utilisateur(session, role: str, username: str, password: str = "",
             f"créer un compte {ROLE_LABELS.get(role, role)}",
             erreur_code="DROIT_REFUSE")
 
+    # Tous les comptes créés par invitation passent par validation e-mail + finalisation.
+    validation_statut = "en_attente_email"
+    valide_par = getattr(acteur, "id", None) if acteur else None
+    valide_le = None
+
     if role == ROLE_EXTRA:
         total_extra = session.query(Utilisateur).filter(
             Utilisateur.role == ROLE_EXTRA).count()
@@ -203,12 +238,16 @@ def creer_utilisateur(session, role: str, username: str, password: str = "",
             return ServiceResult(False, f"Maximum {MAX_EXTRA_ACCOUNTS} comptes Extra atteint",
                                  erreur_code="MAX_EXTRA")
 
+    email = (email or "").strip().lower()
+    if not email:
+        return ServiceResult(False, "L'adresse e-mail est requise pour envoyer le lien d'activation.",
+                             erreur_code="EMAIL_REQUIS")
+
     username = (username or "").strip().lower()
     if not username:
-        return ServiceResult(False, "Identifiant requis",
-                             erreur_code="CHAMPS_MANQUANTS")
-    if session.query(Utilisateur).filter(
-            func.lower(Utilisateur.username) == username).first():
+        base = email.split("@")[0].replace(".", "_").replace("-", "_")[:20] or "user"
+        username = f"{base}_{secrets.token_hex(3)}"
+    if session.query(Utilisateur).filter(func.lower(Utilisateur.username) == username).first():
         return ServiceResult(False, "Cet identifiant existe déjà",
                              erreur_code="USERNAME_EXISTE")
 
@@ -224,16 +263,20 @@ def creer_utilisateur(session, role: str, username: str, password: str = "",
 
     user = Utilisateur(username=username, role=role, nom=(nom or "").strip(),
                        prenom=(prenom or "").strip(),
-                       email=(email or "").strip(),
+                       email=email,
                        telephone=(telephone or "").strip(),
                        adresse=(adresse or "").strip(),
                        point_id=point_id,
                        departement_id=departement_id,
                        commune_id=commune_id,
                        quartier_id=quartier_id,
-                       created_by=acteur.id if acteur else None)
+                       created_by=acteur.id if acteur else None,
+                       validation_statut=validation_statut,
+                       valide_par=valide_par,
+                       valide_le=valide_le)
     user.set_password(password or secrets.token_urlsafe(12))
     token = _generer_activation(user)
+    user.actif = False  # activé via lien email
     session.add(user)
     session.flush()
 
@@ -255,6 +298,7 @@ def creer_utilisateur(session, role: str, username: str, password: str = "",
 
     lien = f"/activation/{token}"
     message = f"{ROLE_LABELS.get(role, role)} créé. Un lien d'activation a été généré."
+    
     if envoyer_mail and user.email:
         from ..infra.mail import envoyer_lien_activation
         envoye = envoyer_lien_activation(user, lien)
@@ -268,6 +312,7 @@ def creer_utilisateur(session, role: str, username: str, password: str = "",
         "activation_url": lien,
         "activation_token": token,
         "role": role,
+        "validation_statut": validation_statut,
     })
 
 
@@ -283,12 +328,21 @@ def utilisateur_par_token(session, token: str) -> Optional[Utilisateur]:
 
 def activer_compte(session, token: str, password: str, confirmation: str = "",
                    nom: str = "", prenom: str = "",
-                   telephone: str = "", adresse: str = "") -> ServiceResult:
-    """Finalisation d'un compte via lien sécurisé (readme_md.md §3)."""
+                   telephone: str = "", adresse: str = "",
+                   username: str = "") -> ServiceResult:
+    """Finalisation d'un compte via lien sécurisé. L'utilisateur définit son pseudo/mot de passe."""
     user = utilisateur_par_token(session, token)
     if user is None:
         return ServiceResult(False, "Lien d'activation invalide ou expiré",
                              erreur_code="TOKEN_INVALIDE")
+    username = (username or "").strip().lower()
+    if username:
+        existe = session.query(Utilisateur).filter(
+            func.lower(Utilisateur.username) == username,
+            Utilisateur.id != user.id).first()
+        if existe:
+            return ServiceResult(False, "Ce pseudonyme est déjà utilisé.", erreur_code="USERNAME_EXISTE")
+        user.username = username
     if not password or len(password) < 6:
         return ServiceResult(False, "Le mot de passe doit contenir au moins 6 caractères")
     if confirmation and password != confirmation:
@@ -302,13 +356,28 @@ def activer_compte(session, token: str, password: str, confirmation: str = "",
         user.telephone = telephone.strip()
     if adresse.strip():
         user.adresse = adresse.strip()
+    # Activation par lien email = validation de l'adresse et finalisation du compte.
+    user.validation_statut = "valide"
+    user.valide_le = datetime.utcnow()
     user.actif = True
+    msg = "Compte activé. Vous pouvez vous connecter."
     user.activation_token = None
     user.activation_expires = None
     user.must_change_password = False
+
+    # Synchroniser le profil client lié
+    if user.role == ROLE_CLIENT:
+        client = session.query(Client).filter(Client.user_id == user.id).first()
+        if client:
+            client.nom = user.nom or client.nom
+            client.prenom = user.prenom or client.prenom
+            client.adresse = user.adresse or client.adresse
+            if user.telephone:
+                client.telephone = user.telephone
     session.commit()
-    return ServiceResult(True, "Compte activé. Vous pouvez vous connecter.",
-                         data={"username": user.username, "role": user.role})
+    return ServiceResult(True, msg,
+                         data={"username": user.username, "role": user.role,
+                               "validation_statut": getattr(user, "validation_statut", "valide")})
 
 
 # --- Points de vente (README §4) -------------------------------------------
@@ -395,6 +464,13 @@ def approvisionner_point(session, point_id: int, produit_id: int, quantite: int,
         ligne = Inventaire(point_id=point.id, produit_id=produit.id, quantite=0)
         session.add(ligne)
     ligne.quantite += quantite
+    session.add(StockMovement(
+        produit_id=produit.id, quantite=quantite, unite=produit.unite_base or "unité",
+        source_type="stock_general", destination_type="point", destination_id=point.id,
+        type_mouvement="transfert", reference=f"APPRO-{point.id}-{produit.id}",
+        motif="Approvisionnement point", statut="valide",
+        auteur_id=getattr(acteur, "id", None),
+    ))
     session.commit()
     return ServiceResult(True, message="Point approvisionné")
 
@@ -443,18 +519,26 @@ def inscrire_client(session, nom: str, prenom: str, adresse: str,
                     photo_profil: str = "",
                     photo_identite: str = "",
                     telephone: str = "",
-                    quartier_id: Optional[int] = None) -> ServiceResult:
+                    quartier_id: Optional[int] = None,
+                    email: str = "") -> ServiceResult:
     if _role(acteur) not in ROLES_INSCRIPTION_CLIENT:
         return ServiceResult(False, "Seuls les agents de terrain inscrivent les clients",
                              erreur_code="DROIT_REFUSE")
-    if not (nom or "").strip() or not (prenom or "").strip():
-        return ServiceResult(False, "Nom et prénom requis")
+
+    email = (email or "").strip().lower()
+    nom = (nom or "").strip()
+    prenom = (prenom or "").strip()
+
+    # Flux README 3.2: agent saisit uniquement email + point, client finalise via lien.
+    invite_flow = bool(email) and (not nom or not prenom)
+    if not invite_flow and (not nom or not prenom):
+        return ServiceResult(False, "Nom et prénom requis, ou fournissez un e-mail pour l'invitation.")
 
     if acteur is not None:
         quartier_id = quartier_id or acteur.quartier_id
 
     client = Client(
-        nom=nom.strip(), prenom=prenom.strip(), adresse=(adresse or "").strip(),
+        nom=nom or "En attente", prenom=prenom or "Client", adresse=(adresse or "").strip(),
         telephone=(telephone or "").strip(),
         photo_profil=photo_profil or None, photo_identite=photo_identite or None,
         palier=0, compte_rds=0, bloque=False, valide=False,
@@ -465,20 +549,39 @@ def inscrire_client(session, nom: str, prenom: str, adresse: str,
     session.add(client)
     session.flush()
 
-    # Le client dispose d'un compte (README §5).
     username = f"client{client.id}"
+    if email:
+        base = email.split("@")[0].replace(".", "_").replace("-", "_")[:20] or username
+        candidate = base
+        i = 1
+        while session.query(Utilisateur).filter(func.lower(Utilisateur.username) == candidate.lower()).first():
+            i += 1
+            candidate = f"{base}{i}"
+        username = candidate
+
     user = Utilisateur(username=username, role=ROLE_CLIENT,
-                       nom=client.nom, prenom=client.prenom)
-    user.set_password("client123")
+                       nom=client.nom, prenom=client.prenom, email=email,
+                       point_id=client.point_id, quartier_id=client.quartier_id,
+                       created_by=acteur.id if acteur else None)
+    user.set_password(secrets.token_urlsafe(12))
+    token = _generer_activation(user)
+    user.actif = False
     session.add(user)
     session.flush()
     client.user_id = user.id
-
     session.commit()
+
+    message = "Client inscrit. Compte en attente de validation."
+    activation_url = f"/activation/{token}"
+    if email:
+        from ..infra.mail import envoyer_lien_activation
+        envoye = envoyer_lien_activation(user, activation_url)
+        message = "Invitation client envoyée par e-mail." if envoye else "Client créé. Lien d'activation généré (SMTP non configuré)."
     return ServiceResult(
         True,
-        message="Client inscrit. Compte en attente de validation.",
+        message=message,
         data={"id": client.id, "username": username,
+              "activation_url": activation_url,
               "palier_info": get_palier_info(0)},
     )
 
@@ -933,6 +1036,8 @@ def dashboard_stats(session, acteur: Optional[Utilisateur] = None) -> Dict[str, 
         "situation": situation,
         "personnel": personnel,
         "points": points,
+        "points_actifs": len([p for p in points if p.actif]),
+        "produits": session.query(Produit).count(),
         "inventaires": inventaires,
         "derniers_prets": prets[:8],
         "clients_recents": clients[:8],
@@ -1560,3 +1665,166 @@ def contexte_catalogue(session, acteur: Optional[Utilisateur] = None) -> str:
     if not lignes:
         return "Aucun produit disponible pour le moment."
     return "\n".join(lignes)
+
+# --- Notifications / audit / caisse / commerçants / téléphone --------------
+
+def creer_notification(session, titre: str, message: str, type: str = "info",
+                       user_id: Optional[int] = None,
+                       client_id: Optional[int] = None):
+    notif = Notification(titre=titre, message=message, type=type,
+                         user_id=user_id, client_id=client_id)
+    session.add(notif)
+    session.commit()
+    return notif
+
+
+def lister_notifications(session, acteur: Optional[Utilisateur] = None,
+                         limite: int = 50):
+    q = session.query(Notification).order_by(Notification.created_at.desc())
+    role = _role(acteur)
+    if role == ROLE_CLIENT:
+        client = _client_pour_utilisateur(session, acteur)
+        if client:
+            q = q.filter((Notification.client_id == client.id) | (Notification.user_id == acteur.id))
+        else:
+            q = q.filter(Notification.user_id == acteur.id)
+    elif role not in ROLES_GLOBAUX:
+        q = q.filter(Notification.user_id == getattr(acteur, "id", None))
+    return q.limit(limite).all()
+
+
+def marquer_notification_lue(session, notification_id: int,
+                             acteur: Optional[Utilisateur] = None):
+    notif = session.get(Notification, notification_id)
+    if not notif:
+        return ServiceResult(False, "Notification introuvable")
+    notif.lu = True
+    session.commit()
+    return ServiceResult(True, "Notification marquée comme lue", data={"id": notif.id})
+
+
+def journaliser(session, action: str, acteur: Optional[Utilisateur] = None,
+                entity_type: str = "", entity_id: str = "", details: str = "") -> None:
+    try:
+        session.add(AuditLog(user_id=getattr(acteur, "id", None), action=action,
+                             entity_type=entity_type, entity_id=str(entity_id),
+                             details=details[:1000]))
+        session.commit()
+    except Exception:
+        session.rollback()
+
+
+def lister_audit(session, limite: int = 100):
+    return session.query(AuditLog).order_by(AuditLog.created_at.desc()).limit(limite).all()
+
+
+def lister_merchants(session):
+    return session.query(Merchant).order_by(Merchant.created_at.desc()).all()
+
+
+def creer_merchant(session, nom: str, type_commercant: str, contact: str = "",
+                   telephone: str = "", adresse: str = "",
+                   point_id: Optional[int] = None,
+                   plafond_credit: int = 0,
+                   acteur: Optional[Utilisateur] = None):
+    if not nom or not nom.strip():
+        return ServiceResult(False, "Nom requis")
+    if type_commercant not in ("revendeur_direct", "transformateur"):
+        return ServiceResult(False, "Type commerçant invalide")
+    merchant = Merchant(nom=nom.strip(), type_commercant=type_commercant,
+                        contact=contact.strip(), telephone=telephone.strip(),
+                        adresse=adresse.strip(), point_id=point_id,
+                        plafond_credit=max(0, int(plafond_credit or 0)))
+    session.add(merchant)
+    session.commit()
+    journaliser(session, "merchant.create", acteur, "merchant", merchant.id, nom)
+    return ServiceResult(True, "Commerçant créé", data={"id": merchant.id})
+
+
+def ouvrir_caisse(session, point_id: int, ouverture_montant: int = 0,
+                  acteur: Optional[Utilisateur] = None):
+    point = session.get(PointDeVente, point_id)
+    if not point:
+        return ServiceResult(False, "Point introuvable")
+    ouverte = session.query(CashSession).filter(
+        CashSession.point_id == point_id, CashSession.statut == "ouverte").first()
+    if ouverte:
+        return ServiceResult(False, "Une caisse est déjà ouverte pour ce point")
+    cs = CashSession(point_id=point_id, opened_by=getattr(acteur, "id", None),
+                     ouverture_montant=max(0, int(ouverture_montant or 0)))
+    session.add(cs)
+    session.commit()
+    journaliser(session, "cash.open", acteur, "cash_session", cs.id, f"point={point_id}")
+    return ServiceResult(True, "Caisse ouverte", data={"id": cs.id})
+
+
+def cloturer_caisse(session, session_id: int, cloture_montant: int = 0,
+                    note: str = "", acteur: Optional[Utilisateur] = None):
+    cs = session.get(CashSession, session_id)
+    if not cs:
+        return ServiceResult(False, "Session caisse introuvable")
+    if cs.statut != "ouverte":
+        return ServiceResult(False, "Cette caisse n'est pas ouverte")
+    cs.statut = "cloturee"
+    cs.cloture_montant = max(0, int(cloture_montant or 0))
+    cs.closed_by = getattr(acteur, "id", None)
+    cs.closed_at = datetime.utcnow()
+    cs.note = (note or "").strip()
+    session.commit()
+    journaliser(session, "cash.close", acteur, "cash_session", cs.id)
+    return ServiceResult(True, "Caisse clôturée", data={"id": cs.id})
+
+
+def lister_caisses(session, acteur: Optional[Utilisateur] = None):
+    q = session.query(CashSession).order_by(CashSession.opened_at.desc())
+    role = _role(acteur)
+    if role == ROLE_RESPONSABLE and acteur and acteur.point_id:
+        q = q.filter(CashSession.point_id == acteur.point_id)
+    return q.limit(100).all()
+
+
+def demander_verification_telephone(session, client_id: int, telephone: str,
+                                    acteur: Optional[Utilisateur] = None):
+    client = session.get(Client, client_id)
+    if not client:
+        return ServiceResult(False, "Client introuvable")
+    telephone = (telephone or "").strip()
+    if not telephone:
+        return ServiceResult(False, "Numéro de téléphone requis")
+    code = f"{secrets.randbelow(1000000):06d}"
+    pv = PhoneVerification(client_id=client.id, telephone=telephone, code=code,
+                           expires_at=datetime.utcnow() + timedelta(minutes=10))
+    session.add(pv)
+    session.commit()
+    journaliser(session, "phone.request", acteur, "client", client.id, telephone)
+    return ServiceResult(True, "Code de vérification généré (démo).", data={"code": code, "id": pv.id})
+
+
+def verifier_telephone(session, client_id: int, code: str,
+                       acteur: Optional[Utilisateur] = None):
+    pv = session.query(PhoneVerification).filter(
+        PhoneVerification.client_id == client_id,
+        PhoneVerification.verified_at.is_(None)
+    ).order_by(PhoneVerification.created_at.desc()).first()
+    if not pv:
+        return ServiceResult(False, "Aucune vérification en attente")
+    if pv.expires_at < datetime.utcnow():
+        return ServiceResult(False, "Code expiré")
+    pv.attempts += 1
+    if pv.attempts > 5:
+        session.commit()
+        return ServiceResult(False, "Nombre maximal de tentatives atteint")
+    if (code or "").strip() != pv.code:
+        session.commit()
+        return ServiceResult(False, "Code invalide")
+    pv.verified_at = datetime.utcnow()
+    client = session.get(Client, client_id)
+    if client:
+        client.telephone = pv.telephone
+    session.commit()
+    journaliser(session, "phone.verify", acteur, "client", client_id)
+    return ServiceResult(True, "Téléphone vérifié", data={"client_id": client_id})
+
+
+def lister_mouvements_stock(session, limite: int = 200) -> List[StockMovement]:
+    return session.query(StockMovement).order_by(StockMovement.created_at.desc()).limit(limite).all()

@@ -1,51 +1,305 @@
 {% extends "base.html" %}
 {% block title %}Accueil{% endblock %}
-{% block content %}
-<div class="hero">
-    <h1>Maison d'incubation</h1>
-    <p>
-        Plateforme de gestion d'activité de vente et de distribution, avec un système
-        de prêts de produits à paliers. Gérez les points de vente, les stocks, les
-        clients et le niveau de confiance de chacun.
-    </p>
-    <div class="flex mt">
-        <a class="btn" href="{{ url_for('login') }}">Se connecter</a>
-    </div>
-</div>
+{% block body_class %}yg-body{% endblock %}
 
-<div class="grid grid-3 mt">
-    <div class="card">
-        <h3>Paliers et prêts</h3>
-        <p class="muted">De 15 000 F à 150 000 F, avec progression après trois prêts
-        consécutifs soldés dans les délais.</p>
-    </div>
-    <div class="card">
-        <h3>Retards et blocage</h3>
-        <p class="muted">Rétrogradation hebdomadaire automatique, marge de trois jours,
-        blocage au palier -1 et réhabilitation par l'admin.</p>
-    </div>
-    <div class="card">
-        <h3>Rôles et analyses</h3>
-        <p class="muted">Admin, RH, responsables de point, agents de terrain et comptes
-        Extra pour les analyses socio-économiques et l'export.</p>
-    </div>
-</div>
+{% block head_extra %}
+<style>
+  .yg-body{background:#f4f8fb;color:#182230;}
+  .yg-body .topbar{position:sticky;top:0;z-index:60}
+  .yg-nav{padding:0}
+  .yg-nav .topbar-inner{max-width:1240px;padding:.85rem 1.25rem}
+  .yg-nav-links{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
+  .yg-nav-links a{padding:.5rem .8rem;border-radius:999px;text-decoration:none;font-size:.92rem;font-weight:600;color:rgba(255,255,255,.92)}
+  .yg-nav-links a:hover,.yg-nav-links a.active{background:rgba(255,255,255,.16);color:#fff}
+  .yg-nav-actions{display:flex;gap:.6rem;align-items:center;margin-left:auto}
+  @media (max-width:900px){.yg-nav-links,.yg-nav-actions{flex-direction:column;align-items:stretch;width:100%;margin-left:0}.yg-nav-links a{border-radius:10px}.yg-nav-actions .yg-btn{width:100%;justify-content:center}.yg-nav-actions{padding-top:.5rem;border-top:1px solid rgba(255,255,255,.18);margin-top:auto}.yg-body .userbox{color:#fff}}
+  .yg-btn{display:inline-flex;align-items:center;justify-content:center;gap:.4rem;padding:.72rem 1.1rem;border-radius:10px;text-decoration:none;font-weight:700;border:1px solid transparent;cursor:pointer;font:inherit;transition:transform .18s ease,box-shadow .18s ease,background .18s ease}
+  .yg-btn:hover{transform:translateY(-1px)}
+  .yg-btn-primary{background:#02a2f8;color:#fff;box-shadow:0 10px 24px rgba(2,162,248,.28)}
+  .yg-btn-primary:hover{background:#0186cc;color:#fff}
+  .yg-btn-secondary{background:#fff;color:#0186cc;border-color:#cfe7f5}
+  .yg-btn-secondary:hover{background:#f0f9ff;color:#0186cc}
+  .yg-container{max-width:1240px;margin:0 auto;padding:0 1.25rem}
+  .yg-hero{padding:5rem 0 3.5rem;background:radial-gradient(1000px 420px at 10% -10%, rgba(2,162,248,.22), transparent),radial-gradient(600px 300px at 90% 0%, rgba(1,134,204,.12), transparent),linear-gradient(180deg,#fff 0%,#f4f8fb 100%);overflow:hidden}
+  .yg-hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:2.5rem;align-items:center}
+  .yg-eyebrow{display:inline-flex;padding:.35rem .7rem;border-radius:999px;background:#e8f6fe;color:#0186cc;font-size:.78rem;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+  .yg-hero h1{font-size:clamp(2.2rem,5.4vw,4rem);line-height:1.06;margin:1rem 0;color:#102033;max-width:11ch}
+  .yg-hero p{font-size:1.06rem;color:#4b5d70;max-width:62ch;margin:0 0 1.5rem}
+  .yg-hero-actions{display:flex;gap:.75rem;flex-wrap:wrap;margin-bottom:1.5rem}
+  .yg-hero-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.85rem}
+  .yg-stat{background:rgba(255,255,255,.85);border:1px solid #e3edf4;border-radius:16px;padding:1rem;backdrop-filter:blur(4px)}
+  .yg-stat strong{display:block;font-size:1.45rem;color:#0186cc}
+  .yg-stat span{font-size:.84rem;color:#607386}
+  .yg-hero-visual{position:relative}
+  .yg-mock{position:relative;border-radius:24px;overflow:hidden;background:linear-gradient(145deg,#eaf7ff,#fff);min-height:360px;border:1px solid #e3edf4;box-shadow:0 24px 60px rgba(16,32,51,.1)}
+  .yg-mock-img{width:100%;height:360px;object-fit:cover;opacity:.88}
+  .yg-mock-overlay{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:.65rem;padding:1rem;background:linear-gradient(180deg,rgba(255,255,255,0) 20%,rgba(9,40,66,.05) 50%,rgba(9,40,66,.22))}
+  .yg-float-card{background:rgba(255,255,255,.88);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.7);padding:.75rem .95rem;border-radius:14px;max-width:230px;box-shadow:0 10px 30px rgba(16,32,51,.08);animation:floatY 6s ease-in-out infinite}
+  .yg-float-card strong{display:block;color:#102033;font-size:.9rem}
+  .yg-float-card span{font-size:.78rem;color:#607386}
+  .yg-float-card.delay{animation-delay:1.2s;margin-left:auto}
+  .yg-float-card.delay2{animation-delay:2.2s}
+  @keyframes floatY{0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
+  .yg-section{padding:4.5rem 0}
+  .yg-section-alt{background:#fff;border-top:1px solid #e8eff5;border-bottom:1px solid #e8eff5}
+  .yg-section-head{display:flex;justify-content:space-between;gap:1rem;align-items:end;margin-bottom:1.75rem}
+  .yg-section-head h2{margin:.35rem 0 0;font-size:clamp(1.7rem,3.2vw,2.6rem);line-height:1.12;color:#102033}
+  .yg-section-head p{margin:0;max-width:58ch;color:#5a6c7f}
+  .yg-categories,.yg-grid-3,.yg-products{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}
+  .yg-category,.yg-card,.yg-produit{background:#fff;border:1px solid #e3edf4;border-radius:20px;padding:1.35rem;transition:transform .2s ease,box-shadow .2s ease}
+  .yg-category:hover,.yg-card:hover,.yg-produit:hover{transform:translateY(-3px);box-shadow:0 16px 40px rgba(16,32,51,.07)}
+  .yg-category-icon,.yg-step{width:48px;height:48px;border-radius:14px;display:grid;place-items:center;background:linear-gradient(135deg,#e8f6fe,#d6effc);color:#0186cc;font-weight:800;margin-bottom:.9rem}
+  .yg-category-icon svg{width:24px;height:24px}
+  .yg-step{background:linear-gradient(135deg,#02a2f8,#0186cc);color:#fff}
+  .yg-category h3,.yg-card h3,.yg-produit h3{margin:0 0 .45rem;color:#102033;font-size:1.08rem}
+  .yg-category p,.yg-card p,.yg-produit p,.yg-muted{color:#5f7082;margin:0}
+  .yg-visual-strip{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-top:1.5rem}
+  .yg-visual{display:flex;gap:.85rem;align-items:center;background:#fff;border:1px solid #e3edf4;border-radius:16px;padding:.8rem}
+  .yg-visual img{width:72px;height:72px;object-fit:cover;border-radius:12px}
+  .yg-visual strong{display:block;color:#102033}
+  .yg-visual span{font-size:.84rem;color:#607386}
+  .yg-products .yg-empty-catalogue{grid-column:1/-1;text-align:center;align-items:center;padding:2.5rem 1.25rem}
+  .yg-empty-icon{width:72px;height:72px;border-radius:20px;background:#e8f6fe;color:#0186cc;display:grid;place-items:center;margin:0 auto 1rem}
+  .yg-empty-icon svg{width:34px;height:34px}
+  .yg-cta{padding:0 0 4.5rem}
+  .yg-cta-box{background:linear-gradient(135deg,#0186cc 0%,#02a2f8 55%,#5bc7ff 120%);color:#fff;border-radius:28px;padding:2.2rem;display:grid;grid-template-columns:1.2fr .8fr;gap:1.25rem;align-items:center;box-shadow:0 24px 60px rgba(2,162,248,.28)}
+  .yg-cta-box h2{margin:0 0 .6rem;font-size:clamp(1.8rem,3.2vw,2.8rem);line-height:1.12}
+  .yg-cta-box p{margin:0;color:rgba(255,255,255,.92);max-width:58ch}
+  .yg-cta-actions{display:flex;gap:.75rem;flex-wrap:wrap;justify-content:flex-end}
+  .yg-cta .yg-btn-primary{background:#fff;color:#0186cc;box-shadow:none}
+  .yg-cta .yg-btn-primary:hover{background:#effaff;color:#0178b8}
+  .yg-cta .yg-btn-secondary{background:transparent;color:#fff;border-color:rgba(255,255,255,.45)}
+  .yg-cta .yg-btn-secondary:hover{background:rgba(255,255,255,.12);color:#fff}
+  .yg-footer{background:#0f2233;color:#d8e4ee;padding:3rem 0 1.5rem}
+  .yg-footer-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr;gap:1.5rem}
+  .yg-footer h4,.yg-footer h3{color:#fff;margin:0 0 .75rem}
+  .yg-footer p,.yg-footer a{color:#b8cad8;font-size:.92rem;text-decoration:none}
+  .yg-footer a:hover{color:#fff}
+  .yg-footer ul{list-style:none;padding:0;margin:0;display:grid;gap:.45rem}
+  .yg-footer-bottom{margin-top:2rem;padding-top:1rem;border-top:1px solid rgba(255,255,255,.12);display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.84rem;color:#9eb3c3}
+  .reveal{opacity:0;transform:translateY(22px);transition:opacity .7s ease,transform .7s ease}
+  .reveal.visible{opacity:1;transform:none}
+  @media (max-width:980px){.yg-hero-grid,.yg-cta-box,.yg-footer-grid{grid-template-columns:1fr}.yg-categories,.yg-grid-3,.yg-products,.yg-visual-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.yg-cta-actions{justify-content:flex-start}}
+  @media (max-width:700px){.yg-hero{padding-top:3.5rem}.yg-hero-stats,.yg-categories,.yg-grid-3,.yg-products,.yg-visual-strip{grid-template-columns:1fr}.yg-section-head{flex-direction:column;align-items:start}.yg-mock,.yg-mock-img{min-height:260px;height:260px}}
+</style>
+{% endblock %}
 
-<div class="card">
-    <h2>Comptes de démonstration</h2>
-    <div class="table-wrap">
-        <table>
-            <thead><tr><th>Rôle</th><th>Identifiant</th><th>Mot de passe</th></tr></thead>
-            <tbody>
-                <tr><td>Admin</td><td><code>admin</code></td><td><code>admin123</code></td></tr>
-                <tr><td>RH</td><td><code>rh</code></td><td><code>rh123</code></td></tr>
-                <tr><td>Responsable de point</td><td><code>resp1</code></td><td><code>resp123</code></td></tr>
-                <tr><td>Agent de terrain</td><td><code>agent1</code></td><td><code>agent123</code></td></tr>
-                <tr><td>Compte Extra</td><td><code>extra1</code></td><td><code>extra123</code></td></tr>
-            </tbody>
-        </table>
+{% block site_header %}
+<header class="topbar yg-nav">
+  <div class="topbar-inner">
+    <a class="brand" href="{{ url_for('index') }}">
+      <img src="{{ url_for('static', filename='files/favicon.svg') }}" alt="Yessal Gui" width="34" height="34" style="border-radius:10px; object-fit:cover;">
+      <span style="color:#fff;margin-left:8px;font-weight:700;">Yessal-Gui</span>
+    </a>
+    <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-sidebar">
+      <span></span><span></span><span></span>
+    </button>
+    <div class="nav-backdrop" data-nav-close></div>
+    <aside class="app-sidebar" id="app-sidebar" aria-label="Menu">
+      <div class="sidebar-head">
+        <span class="sidebar-title">Navigation</span>
+        <button class="nav-close" type="button" aria-label="Fermer le menu" data-nav-close>&times;</button>
+      </div>
+      <nav class="yg-nav-links nav" aria-label="Navigation principale">
+        <a href="#presentation" class="active">Présentation</a>
+        <a href="#comment">Comment ça marche</a>
+        <a href="{{ url_for('catalogue_public') }}">Catalogue</a>
+        <a href="#impact">Impact</a>
+      </nav>
+      <div class="yg-nav-actions userbox">
+        {% if current_user %}
+          <a class="yg-btn yg-btn-secondary" href="{{ url_for('dashboard') }}">Tableau de bord</a>
+          <a class="yg-btn yg-btn-primary" href="{{ url_for('logout') }}">Déconnexion</a>
+        {% else %}
+          <a class="yg-btn yg-btn-secondary" href="{{ url_for('login') }}">Connexion</a>
+          <a class="yg-btn yg-btn-primary" href="#contact">Nous contacter</a>
+        {% endif %}
+      </div>
+    </aside>
+  </div>
+</header>
+{% endblock %}
+
+{% block main_wrap %}
+<main class="yg-body">
+  <section class="yg-hero" id="presentation">
+    <div class="yg-container yg-hero-grid">
+      <div class="reveal">
+        <span class="yg-eyebrow">Plateforme Yessal-Gui</span>
+        <h1>Distribuer, suivre et financer avec confiance.</h1>
+        <p>Yessal-Gui est une plateforme de gestion pour la distribution de produits, le suivi des points de vente, les commandes, les stocks, la caisse et les prêts à paliers. Elle connecte les équipes terrain, les responsables et l'administration autour de données claires et traçables.</p>
+        <div class="yg-hero-actions">
+          <a class="yg-btn yg-btn-primary" href="{{ url_for('catalogue_public') }}">Voir le catalogue</a>
+          <a class="yg-btn yg-btn-secondary" href="#comment">Découvrir la plateforme</a>
+        </div>
+        <div class="yg-hero-stats">
+          <div class="yg-stat"><strong>Distribution</strong><span>Points, commandes, retraits</span></div>
+          <div class="yg-stat"><strong>Traçabilité</strong><span>Stock, caisse, audit</span></div>
+          <div class="yg-stat"><strong>Crédit</strong><span>Paliers et remboursements</span></div>
+        </div>
+      </div>
+      <aside class="yg-hero-visual reveal" aria-label="Aperçu visuel">
+        <div class="yg-mock">
+          <img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Aperçu Yessal-Gui" class="yg-mock-img">
+          <div class="yg-mock-overlay">
+            <div class="yg-float-card"><strong>Stock en temps réel</strong><span>Entrées, sorties, inventaires et mouvements.</span></div>
+            <div class="yg-float-card delay"><strong>Commandes & retraits</strong><span>Du catalogue au point de distribution.</span></div>
+            <div class="yg-float-card delay2"><strong>Pilotage responsable</strong><span>Indicateurs, audit et contrôle des accès.</span></div>
+          </div>
+        </div>
+      </aside>
     </div>
-    <p class="help">Les clients disposent aussi d'un compte (identifiant affiché lors de
-    l'inscription, mot de passe initial <code>client123</code>).</p>
-</div>
+  </section>
+
+  <section class="yg-section" id="comment">
+    <div class="yg-container">
+      <div class="yg-section-head reveal">
+        <div>
+          <span class="yg-eyebrow">Quoi, comment, pourquoi</span>
+          <h2>Une plateforme claire, du terrain à la décision.</h2>
+        </div>
+        <p>Yessal-Gui organise la distribution et le suivi opérationnel pour que chaque action soit simple, traçable et utile.</p>
+      </div>
+      <div class="yg-categories">
+        <article class="yg-category reveal">
+          <div class="yg-category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h10"/></svg></div>
+          <h3>Quoi</h3>
+          <p>Gérer les produits, points de vente, clients, commandes, stocks, caisse, commerçants et prêts à paliers dans un seul outil.</p>
+        </article>
+        <article class="yg-category reveal">
+          <div class="yg-category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+          <h3>Comment</h3>
+          <p>Chaque rôle a un accès dédié. Les comptes sont invités par e-mail, les actions sont enregistrées et les flux suivis étape par étape.</p>
+        </article>
+        <article class="yg-category reveal">
+          <div class="yg-category-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l3 7 7 .5-5.5 4.5 2 7-6.5-4-6.5 4 2-7L2 9.5 9 9z"/></svg></div>
+          <h3>Pourquoi</h3>
+          <p>Réduire les pertes, sécuriser les opérations, améliorer la confiance et donner une visibilité fiable aux responsables et partenaires.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="yg-section yg-section-alt">
+    <div class="yg-container">
+      <div class="yg-section-head reveal">
+        <div>
+          <span class="yg-eyebrow">Fonctionnement</span>
+          <h2>Comment Yessal-Gui fonctionne</h2>
+        </div>
+        <p>Un parcours simple, de la création du compte à l'opération quotidienne.</p>
+      </div>
+      <div class="yg-grid-3">
+        <article class="yg-card reveal"><div class="yg-step">1</div><h3>Invitation & activation</h3><p>L'administrateur crée un compte avec l'e-mail et le profil. Le destinataire reçoit un lien pour finaliser son inscription et définir son pseudonyme.</p></article>
+        <article class="yg-card reveal"><div class="yg-step">2</div><h3>Opérations terrain</h3><p>Les équipes gèrent catalogue, stock, commandes, ventes, caisse, points de distribution et clients selon leurs permissions.</p></article>
+        <article class="yg-card reveal"><div class="yg-step">3</div><h3>Suivi & pilotage</h3><p>Tableaux de bord, notifications, audit, comptabilité et indicateurs permettent de piloter l'activité et de prendre des décisions.</p></article>
+      </div>
+      <div class="yg-visual-strip reveal">
+        <div class="yg-visual"><img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Distribution"><div><strong>Distribution</strong><span>Points, produits, équipes</span></div></div>
+        <div class="yg-visual"><img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Suivi"><div><strong>Suivi</strong><span>Stock, caisse, commandes</span></div></div>
+        <div class="yg-visual"><img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Confiance"><div><strong>Confiance</strong><span>Traçabilité et contrôle</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="yg-section" id="catalogue">
+    <div class="yg-container">
+      <div class="yg-section-head reveal">
+        <div>
+          <span class="yg-eyebrow">Catalogue</span>
+          <h2>Les produits disponibles</h2>
+        </div>
+        <p>Le catalogue public affiche les produits enregistrés. Il est actuellement prêt à accueillir vos premiers produits.</p>
+      </div>
+      <div class="yg-products">
+        <article class="yg-produit reveal yg-empty-catalogue">
+          <div class="yg-empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></div>
+          <h3>Catalogue vide</h3>
+          <p>Aucun produit n'est encore disponible. Les produits apparaîtront ici dès qu'ils seront ajoutés par l'équipe habilitée.</p>
+          <a class="yg-btn yg-btn-primary" href="{{ url_for('catalogue_public') }}" style="margin-top:1rem">Ouvrir le catalogue</a>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="yg-section yg-section-alt" id="impact">
+    <div class="yg-container">
+      <div class="yg-section-head reveal">
+        <div>
+          <span class="yg-eyebrow">Impact</span>
+          <h2>Fiabilité pour les équipes, confiance pour les communautés.</h2>
+        </div>
+        <p>Yessal-Gui soutient une distribution responsable, avec des données exploitables et des processus vérifiables.</p>
+      </div>
+      <div class="yg-grid-3">
+        <div class="yg-card reveal"><h3>Transparence</h3><p class="yg-muted">Chaque opération importante peut être suivie: factures, paiements, mouvements de stock, caisse et décisions.</p></div>
+        <div class="yg-card reveal"><h3>Proximité</h3><p class="yg-muted">Les points de distribution restent au cœur du dispositif, avec un pilotage adapté au terrain et aux rôles.</p></div>
+        <div class="yg-card reveal"><h3>Scalabilité</h3><p class="yg-muted">L'organisation par territoire et par rôles permet d'étendre le modèle sans perdre le contrôle ni la traçabilité.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="yg-cta" id="contact">
+    <div class="yg-container">
+      <div class="yg-cta-box reveal">
+        <div>
+          <span class="yg-eyebrow" style="background:rgba(255,255,255,.16);color:#fff">Prêt à démarrer</span>
+          <h2>Donnez à votre réseau de distribution un outil professionnel.</h2>
+          <p>Centralisez les opérations, sécurisez les flux et améliorez la qualité de service pour les clients, responsables et partenaires.</p>
+        </div>
+        <div class="yg-cta-actions">
+          <a class="yg-btn yg-btn-primary" href="{{ url_for('login') }}">Se connecter</a>
+          <a class="yg-btn yg-btn-secondary" href="mailto:groupeyessalgui@gmail.com">Nous contacter</a>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+(function(){
+  var els=[].slice.call(document.querySelectorAll('.reveal'));
+  if(!('IntersectionObserver' in window)){els.forEach(function(e){e.classList.add('visible')});return;}
+  var io=new IntersectionObserver(function(entries){entries.forEach(function(en){if(en.isIntersecting){en.target.classList.add('visible');io.unobserve(en.target);}})},{threshold:.12});
+  els.forEach(function(e){io.observe(e)});
+})();
+</script>
+{% endblock %}
+
+{% block site_footer %}
+<footer class="yg-footer">
+  <div class="yg-container">
+    <div class="yg-footer-grid">
+      <div>
+        <h3>Yessal-Gui</h3>
+        <p>Plateforme de gestion pour la distribution, les stocks, les prêts à paliers et le pilotage des opérations.</p>
+      </div>
+      <div>
+        <h4>Plateforme</h4>
+        <ul>
+          <li><a href="#presentation">Présentation</a></li>
+          <li><a href="{{ url_for('catalogue_public') }}">Catalogue</a></li>
+          <li><a href="#comment">Comment ça marche</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Accès</h4>
+        <ul>
+          <li><a href="{{ url_for('login') }}">Connexion</a></li>
+          <li><a href="{{ url_for('health') }}">État du service</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contact</h4>
+        <ul>
+          <li><a href="mailto:groupeyessalgui@gmail.com">groupeyessalgui@gmail.com</a></li>
+          <li><span style="color:#b8cad8;font-size:.92rem">Dakar, Sénégal</span></li>
+        </ul>
+      </div>
+    </div>
+    <div class="yg-footer-bottom">
+      <span>© {{ current_year }} Yessal-Gui. Tous droits réservés.</span>
+      <span>Distribution responsable • Données traçables • Impact local</span>
+    </div>
+  </div>
+</footer>
 {% endblock %}

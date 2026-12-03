@@ -1,23 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Inscription client{% endblock %}
 {% block content %}
-<h1>Inscription d'un nouveau client</h1>
-<p class="subtitle">Réservée aux agents de terrain. Le compte est créé au palier 0 puis
-doit être validé. Les photos sont stockées sur SeaweedFS.</p>
+<h1>Inscription / Invitation client</h1>
+<p class="subtitle">Flux conforme README: l'agent peut saisir uniquement l'e-mail et le point de rattachement. Le client reçoit un lien, définit son pseudonyme/mot de passe et complète son profil.</p>
 
 <div class="card">
     <form method="post" enctype="multipart/form-data" action="{{ url_for('clients_inscrire') }}">
         <div class="form-grid">
-            <div>
-                <label for="nom">Nom *</label>
-                <input id="nom" name="nom" required>
+            <div class="full">
+                <label for="email">E-mail du client (invitation)</label>
+                <input id="email" name="email" type="email" placeholder="client@exemple.com">
+                <p class="help">Si renseigné, nom/prénom deviennent optionnels: un lien d'activation sera envoyé.</p>
             </div>
             <div>
-                <label for="prenom">Prénom *</label>
-                <input id="prenom" name="prenom" required>
+                <label for="nom">Nom</label>
+                <input id="nom" name="nom">
             </div>
             <div>
-                <label for="telephone">Téléphone</label>
+                <label for="prenom">Prénom</label>
+                <input id="prenom" name="prenom">
+            </div>
+            <div>
+                <label for="telephone">Téléphone (optionnel)</label>
                 <input id="telephone" name="telephone">
             </div>
             <div class="full">

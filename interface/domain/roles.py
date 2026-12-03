@@ -27,6 +27,8 @@ ROLE_SUPER_ADMIN = "super_admin"
 ROLE_GERANT = "gerant_departement"
 ROLE_RESP_COMMUNE = "responsable_commune"
 ROLE_RESP_QUARTIER = "responsable_quartier"
+ROLE_REVENDEUR_DIRECT = "revendeur_direct"
+ROLE_REVENDEUR_INDIRECT = "revendeur_indirect"
 
 ROLE_LABELS = {
     ROLE_DASH: "Compte Dash (système)",
@@ -38,6 +40,8 @@ ROLE_LABELS = {
     ROLE_RH: "RH",
     ROLE_RESPONSABLE: "Responsable de point",
     ROLE_AGENT: "Agent de terrain",
+    ROLE_REVENDEUR_DIRECT: "Revendeur direct",
+    ROLE_REVENDEUR_INDIRECT: "Revendeur indirect",
     ROLE_EXTRA: "Compte Extra",
     ROLE_CLIENT: "Client",
 }
@@ -53,6 +57,8 @@ ROLE_LEVEL = {
     ROLE_RH: 2,
     ROLE_RESPONSABLE: 5,
     ROLE_AGENT: 6,
+    ROLE_REVENDEUR_DIRECT: 6,
+    ROLE_REVENDEUR_INDIRECT: 6,
     ROLE_EXTRA: 0,
     ROLE_CLIENT: 9,
 }
@@ -60,7 +66,8 @@ ROLE_LEVEL = {
 # Rôles autorisés à se connecter à l'espace de gestion.
 STAFF_ROLES = (
     ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_GERANT, ROLE_RESP_COMMUNE,
-    ROLE_RESP_QUARTIER, ROLE_RH, ROLE_RESPONSABLE, ROLE_AGENT, ROLE_EXTRA,
+    ROLE_RESP_QUARTIER, ROLE_RH, ROLE_RESPONSABLE, ROLE_AGENT,
+    ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT, ROLE_EXTRA,
 )
 
 # Rôles qui voient l'ensemble des données.
@@ -70,15 +77,25 @@ ROLES_GLOBAUX = (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH)
 MAX_EXTRA_ACCOUNTS = 3
 
 # Chaîne de recrutement : chaque rôle ne peut créer que les rôles listés.
+# Dash (système) crée le compte Admin/Propriétaire. Le Propriétaire (admin/super_admin)
+# crée les gérants départementaux. La chaîne territoriale descend ensuite, avec
+# validation attendue du propriétaire pour les nominations opérationnelles.
 CHAINES_RECRUTEMENT = {
-    ROLE_DASH: (ROLE_SUPER_ADMIN, ROLE_ADMIN),
-    ROLE_SUPER_ADMIN: (ROLE_ADMIN, ROLE_GERANT, ROLE_RH),
+    ROLE_DASH: (ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_GERANT, ROLE_RESP_COMMUNE,
+                ROLE_RESP_QUARTIER, ROLE_RESPONSABLE, ROLE_AGENT,
+                ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT),
+    ROLE_SUPER_ADMIN: (ROLE_ADMIN, ROLE_GERANT, ROLE_RH, ROLE_RESP_COMMUNE,
+                       ROLE_RESP_QUARTIER, ROLE_RESPONSABLE, ROLE_AGENT,
+                       ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT),
     ROLE_ADMIN: (ROLE_GERANT, ROLE_RH, ROLE_RESPONSABLE, ROLE_AGENT,
-                 ROLE_EXTRA, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER),
+                 ROLE_EXTRA, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER,
+                 ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT),
     ROLE_GERANT: (ROLE_RESP_COMMUNE,),
     ROLE_RESP_COMMUNE: (ROLE_RESP_QUARTIER,),
-    ROLE_RESP_QUARTIER: (ROLE_RESPONSABLE, ROLE_AGENT),
-    ROLE_RH: (ROLE_RESPONSABLE, ROLE_AGENT),
+    ROLE_RESP_QUARTIER: (ROLE_RESPONSABLE, ROLE_AGENT,
+                         ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT),
+    ROLE_RH: (ROLE_RESPONSABLE, ROLE_AGENT,
+              ROLE_REVENDEUR_DIRECT, ROLE_REVENDEUR_INDIRECT),
 }
 
 # Rôles autorisés à valider un compte client.

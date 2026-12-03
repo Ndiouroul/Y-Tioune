@@ -6,7 +6,6 @@ services:
     build:
       context: .
       dockerfile: dockerfiles/Dockerfile.bootstrap
-    container_name: dash_bootstrap
     restart: "no"
     volumes:
       - ./layers/bootstrap:/app
@@ -192,7 +191,6 @@ services:
   # --- COUCHE BUS D'ÉVÉNEMENTS (REDPANDA) ---
   redpanda:
     image: docker.redpanda.com/redpandadata/redpanda:latest
-    container_name: redpanda_broker
     restart: unless-stopped
     command:
       - redpanda

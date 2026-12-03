@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Caisse{% endblock %}
+{% block content %}
+<h1>Gestion de caisse</h1>
+<p class="subtitle">Ouverture, clôture et suivi des sessions de caisse par point (README §11).</p>
+<div class="grid grid-2">
+  <div class="card">
+    <h2>Ouvrir une caisse</h2>
+    <form method="post" action="{{ url_for('caisse_list') }}">
+      <input type="hidden" name="action" value="ouvrir">
+      <div class="form-grid">
+        <div><label>Point *</label><select name="point_id" required>{% for p in points %}<option value="{{ p.id }}">{{ p.nom }}</option>{% endfor %}</select></div>
+        <div><label>Montant d'ouverture (F)</label><input name="ouverture_montant" type="number" min="0" value="0"></div>
+      </div>
+      <button class="btn mt" type="submit">Ouvrir</button>
+    </form>
+    <h2 class="mt">Clôturer une caisse</h2>
+    <form method="post" action="{{ url_for('caisse_list') }}">
+      <input type="hidden" name="action" value="cloturer">
+      <div class="form-grid">
+        <div><label>Session ID *</label><input name="session_id" type="number" min="1" required></div>
+        <div><label>Montant de clôture (F)</label><input name="cloture_montant" type="number" min="0" value="0"></div>
+        <div class="full"><label>Note</label><input name="note"></div>
+      </div>
+      <button class="btn secondary mt" type="submit">Clôturer</button>
+    </form>
+  </div>
+  <div class="card">
+    <h2>Sessions de caisse</h2>
+    {% if sessions %}
+    <div class="table-wrap"><table>
+      <thead><tr><th>ID</th><th>Point</th><th>Ouverture</th><th>Clôture</th><th>Statut</th></tr></thead>
+      <tbody>{% for s in sessions %}
+      <tr><td>{{ s.id }}</td><td>{{ s.point.nom if s.point else s.point_id }}</td><td>{{ "{:,}".format(s.ouverture_montant).replace(',', ' ') }} F</td><td>{{ "{:,}".format(s.cloture_montant).replace(',', ' ') }} F</td><td><span class="badge {% if s.statut == 'ouverte' %}warn{% else %}ok{% endif %}">{{ s.statut }}</span></td></tr>
+      {% endfor %}</tbody>
+    </table></div>
+    {% else %}<p class="empty">Aucune session de caisse.</p>{% endif %}
+  </div>
+</div>
+{% endblock %}

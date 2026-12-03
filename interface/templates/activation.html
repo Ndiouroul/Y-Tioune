@@ -13,15 +13,19 @@
         </p>
         <form method="post" action="{{ url_for('activation', token=token) }}">
             <div class="mb">
-                <label for="password">Mot de passe *</label>
-                <input id="password" name="password" type="password" minlength="6" required>
-                <p class="help">6 caractères minimum.</p>
-            </div>
-            <div class="mb">
-                <label for="confirmation">Confirmation *</label>
-                <input id="confirmation" name="confirmation" type="password" minlength="6" required>
+                <label for="username">Pseudonyme *</label>
+                <input id="username" name="username" value="{{ utilisateur.username }}" required>
+                <p class="help">Ce pseudonyme sera utilisé pour vous connecter.</p>
             </div>
             <div class="form-grid">
+                <div>
+                    <label for="password">Mot de passe *</label>
+                    <input id="password" name="password" type="password" minlength="6" required>
+                </div>
+                <div>
+                    <label for="confirmation">Confirmation *</label>
+                    <input id="confirmation" name="confirmation" type="password" minlength="6" required>
+                </div>
                 <div>
                     <label for="prenom">Prénom</label>
                     <input id="prenom" name="prenom" value="{{ utilisateur.prenom }}">

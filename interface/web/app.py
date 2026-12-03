@@ -140,11 +140,20 @@ def create_app(config=None) -> Flask:
                         ROLE_SUPER_ADMIN):
                 nav.append(("analyses", "Analyses Extra", "analyses"))
             nav.append(("assistant", "Assistant IA", "assistant"))
+            nav.append(("catalogue", "Catalogue", "catalogue"))
+            nav.append(("notifications_list", "Notifications", "notifications_list"))
+            if role in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER):
+                nav.append(("commercants_list", "Commerçants", "commercants_list"))
+            if role in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER, ROLE_RESPONSABLE):
+                nav.append(("caisse_list", "Caisse", "caisse_list"))
+            if role in ROLES_GLOBAUX:
+                nav.append(("audit_list", "Audit", "audit_list"))
         return {
             "current_user": user,
             "role_label": role_label,
             "nav": nav,
             "today": date.today(),
+            "current_year": date.today().year,
             "plafonds": PLAFONDS,
             "statut_libelle": statut_commande_libelle,
         }
@@ -154,7 +163,13 @@ def create_app(config=None) -> Flask:
     def index():
         if g.get("user"):
             return redirect(url_for("dashboard"))
+        # pas de produits ni stats par défaut ; la page d'accueil affiche la présentation
         return render_template("index.html")
+
+    @app.route("/catalogue-public")
+    def catalogue_public():
+        produits = services.lister_produits(g.db)
+        return render_template("catalogue_public.html", produits=produits)
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
@@ -196,6 +211,7 @@ def create_app(config=None) -> Flask:
                 prenom=request.form.get("prenom", ""),
                 telephone=request.form.get("telephone", ""),
                 adresse=request.form.get("adresse", ""),
+                username=request.form.get("username", ""),
             )
             if result.ok:
                 flash(result.message, "success")
@@ -249,7 +265,10 @@ def create_app(config=None) -> Flask:
     def clients_list():
         clients = services.lister_clients(g.db, g.user)
         actifs = {c.id: services.get_pret_actif(g.db, c.id) for c in clients}
-        return render_template("clients/list.html", clients=clients, actifs=actifs)
+        points = services.lister_points(g.db, g.user)
+        quartiers = services.lister_quartiers(g.db, g.user)
+        return render_template("clients/list.html", clients=clients, actifs=actifs,
+                               points=points, quartiers=quartiers)
 
     @app.route("/clients/inscrire", methods=["GET", "POST"])
     @login_required
@@ -257,6 +276,7 @@ def create_app(config=None) -> Flask:
     def clients_inscrire():
         points = services.lister_points(g.db, g.user)
         if request.method == "POST":
+            email = request.form.get("email", "").strip().lower()
             nom = request.form.get("nom", "").strip()
             prenom = request.form.get("prenom", "").strip()
             adresse = request.form.get("adresse", "").strip()
@@ -266,31 +286,30 @@ def create_app(config=None) -> Flask:
             quartier_id = request.form.get("quartier_id") or (g.user.quartier_id or None)
             quartier_id = int(quartier_id) if quartier_id else None
 
-            if not nom or not prenom:
-                flash("Nom et prénom sont obligatoires.", "error")
+            if not email and (not nom or not prenom):
+                flash("Fournissez l'e-mail du client (invitation) ou nom/prénom.", "error")
                 return render_template(
                     "clients/inscrire.html", points=points,
                     quartiers=services.lister_quartiers(g.db, g.user)), 400
 
-            ref_profil = storage.save_upload(
-                request.files.get("photo_profil"), "profil")
-            ref_identite = storage.save_upload(
-                request.files.get("photo_identite"), "identite")
+            ref_profil = storage.save_upload(request.files.get("photo_profil"), "profil")
+            ref_identite = storage.save_upload(request.files.get("photo_identite"), "identite")
 
             result = services.inscrire_client(
                 g.db, nom=nom, prenom=prenom, adresse=adresse,
                 acteur=g.user, point_id=point_id,
                 photo_profil=ref_profil, photo_identite=ref_identite,
-                telephone=telephone, quartier_id=quartier_id,
+                telephone=telephone, quartier_id=quartier_id, email=email,
             )
             if not result.ok:
                 flash(result.message, "error")
                 return render_template(
                     "clients/inscrire.html", points=points,
                     quartiers=services.lister_quartiers(g.db, g.user)), 400
-            flash(
-                f"{result.message} Identifiant client : {result.data['username']} "
-                f"(mot de passe initial : client123).", "success")
+            msg = result.message
+            if result.data and result.data.get("activation_url"):
+                msg += f" Lien: {result.data['activation_url']}"
+            flash(msg, "success")
             return redirect(url_for("client_detail", client_id=result.data["id"]))
 
         return render_template("clients/inscrire.html", points=points,
@@ -395,6 +414,8 @@ def create_app(config=None) -> Flask:
             result = services.accorder_pret(
                 g.db, client_id=client_id, point_id=point_id,
                 produit_id=produit_id, quantite=quantite, acteur=g.user)
+            if result.ok:
+                services.journaliser(g.db, "pret.accorder", g.user, "pret", result.data.get("pret_id"), str(result.data))
             if not result.ok:
                 flash(result.message, "error")
                 return render_template("prets/accorder.html", points=points,
@@ -440,6 +461,8 @@ def create_app(config=None) -> Flask:
         result = services.enregistrer_paiement(
             g.db, pret_id=pret_id, montant=montant,
             date_paiement=date_paiement, acteur=g.user)
+        if result.ok:
+            services.journaliser(g.db, "pret.paiement", g.user, "pret", pret_id, str(montant))
         flash(result.message, "success" if result.ok else "error")
         return redirect(url_for("pret_detail", pret_id=pret_id))
 
@@ -516,7 +539,7 @@ def create_app(config=None) -> Flask:
                     ROLE_RESPONSABLE, ROLE_AGENT)
     def produits_list():
         if request.method == "POST":
-            if g.user.role not in (ROLE_ADMIN, ROLE_RH):
+            if g.user.role not in (ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH):
                 abort(403)
             try:
                 result = services.creer_produit(
@@ -536,6 +559,95 @@ def create_app(config=None) -> Flask:
 
         produits = services.lister_produits(g.db)
         return render_template("produits/list.html", produits=produits)
+
+    @app.route("/api/v1/health")
+    def api_health():
+        return jsonify({"status": "ok", "service": "y-tioune-interface"})
+
+    @app.route("/api/v1/catalogue")
+    def api_catalogue():
+        produits = services.lister_produits(g.db)
+        return jsonify({"items": [
+            {"id": p.id, "nom": p.nom, "categorie": p.categorie, "prix_vente": p.prix_vente,
+             "prix_achat": p.prix_achat, "stock_global": p.stock_global, "unite_base": p.unite_base}
+            for p in produits
+        ]})
+
+    @app.route("/api/v1/stats")
+    @login_required
+    @roles_required(*ROLES_GLOBAUX)
+    def api_stats():
+        return jsonify(services.dashboard_stats(g.db, g.user))
+
+    @app.route("/notifications")
+    @login_required
+    def notifications_list():
+        notifs = services.lister_notifications(g.db, g.user)
+        return render_template("notifications.html", notifications=notifs)
+
+    @app.route("/notifications/<int:notif_id>/lire", methods=["POST"])
+    @login_required
+    def notification_lire(notif_id: int):
+        services.marquer_notification_lue(g.db, notif_id, g.user)
+        return redirect(request.referrer or url_for("notifications_list"))
+
+    @app.route("/audit")
+    @login_required
+    @roles_required(*ROLES_GLOBAUX)
+    def audit_list():
+        logs = services.lister_audit(g.db)
+        return render_template("audit.html", logs=logs)
+
+    @app.route("/commercants", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER)
+    def commercants_list():
+        if request.method == "POST":
+            result = services.creer_merchant(
+                g.db,
+                nom=request.form.get("nom", ""),
+                type_commercant=request.form.get("type_commercant", "revendeur_direct"),
+                contact=request.form.get("contact", ""),
+                telephone=request.form.get("telephone", ""),
+                adresse=request.form.get("adresse", ""),
+                point_id=int(request.form.get("point_id")) if request.form.get("point_id") else None,
+                plafond_credit=int(request.form.get("plafond_credit") or 0),
+                acteur=g.user,
+            )
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("commercants_list"))
+        return render_template("commercants.html", merchants=services.lister_merchants(g.db),
+                               points=services.lister_points(g.db, g.user))
+
+    @app.route("/caisse", methods=["GET", "POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER, ROLE_RESPONSABLE)
+    def caisse_list():
+        if request.method == "POST":
+            action = request.form.get("action")
+            if action == "ouvrir":
+                result = services.ouvrir_caisse(g.db, int(request.form.get("point_id", 0)),
+                                                int(request.form.get("ouverture_montant") or 0), g.user)
+            else:
+                result = services.cloturer_caisse(g.db, int(request.form.get("session_id", 0)),
+                                                  int(request.form.get("cloture_montant") or 0),
+                                                  request.form.get("note", ""), g.user)
+            flash(result.message, "success" if result.ok else "error")
+            return redirect(url_for("caisse_list"))
+        return render_template("caisse.html", sessions=services.lister_caisses(g.db, g.user),
+                               points=services.lister_points(g.db, g.user))
+
+    @app.route("/clients/<int:client_id>/telephone", methods=["POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN, ROLE_RH, ROLE_GERANT, ROLE_RESP_COMMUNE, ROLE_RESP_QUARTIER, ROLE_RESPONSABLE, ROLE_AGENT, ROLE_CLIENT)
+    def client_telephone(client_id: int):
+        action = request.form.get("action")
+        if action == "verifier":
+            result = services.verifier_telephone(g.db, client_id, request.form.get("code", ""), g.user)
+        else:
+            result = services.demander_verification_telephone(g.db, client_id, request.form.get("telephone", ""), g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(request.referrer or url_for("client_detail", client_id=client_id))
 
     # --- Ventes ------------------------------------------------------------
     @app.route("/ventes", methods=["GET", "POST"])
@@ -611,12 +723,22 @@ def create_app(config=None) -> Flask:
         points = services.lister_points(g.db, g.user)
         roles_disponibles = [r for r in roles_pour(g.user.role)
                              if r != ROLE_CLIENT]
+        nominations = services.lister_nominations_en_attente(g.db, g.user)
         return render_template(
             "personnel/list.html", personnel=personnel, points=points,
             roles_disponibles=roles_disponibles, max_extra=MAX_EXTRA_ACCOUNTS,
+            nominations=nominations,
             departements=services.lister_departements(g.db, g.user),
             communes=services.lister_communes(g.db, g.user),
             quartiers=services.lister_quartiers(g.db, g.user))
+
+    @app.route("/personnel/<int:user_id>/valider", methods=["POST"])
+    @login_required
+    @roles_required(ROLE_DASH, ROLE_SUPER_ADMIN, ROLE_ADMIN)
+    def personnel_valider(user_id: int):
+        result = services.valider_nomination(g.db, user_id, g.user)
+        flash(result.message, "success" if result.ok else "error")
+        return redirect(url_for("personnel_list"))
 
     # --- Stock & actif -----------------------------------------------------
     @app.route("/stock")
@@ -627,8 +749,10 @@ def create_app(config=None) -> Flask:
         points = services.lister_points(g.db, g.user)
         inventaires = {p.id: services.inventaire_point(g.db, p.id) for p in points}
         situation = services.situation_actif(g.db)
+        mouvements = services.lister_mouvements_stock(g.db, limite=50)
         return render_template("stock.html", produits=produits, points=points,
-                               inventaires=inventaires, situation=situation)
+                               inventaires=inventaires, situation=situation,
+                               mouvements=mouvements)
 
     # --- Analyses socio-économiques (Extra) --------------------------------
     @app.route("/analyses")
@@ -843,6 +967,8 @@ def create_app(config=None) -> Flask:
             abort(404)
         result = services.changer_statut_commande(
             g.db, commande_id, cible, g.user)
+        if result.ok:
+            services.journaliser(g.db, f"commande.{cible}", g.user, "commande", commande_id, result.message)
         flash(result.message, "success" if result.ok else "error")
         return redirect(request.referrer or url_for("commandes_list"))
 

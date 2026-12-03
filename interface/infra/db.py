@@ -169,6 +169,9 @@ class Utilisateur(Base):
     activation_token = Column(String(120), nullable=True, index=True)
     activation_expires = Column(DateTime, nullable=True)
     created_by = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    validation_statut = Column(String(30), nullable=False, default="valide")  # valide/en_attente/rejete
+    valide_par = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    valide_le = Column(DateTime, nullable=True)
 
     created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
 
@@ -452,6 +455,95 @@ class LigneFacture(Base):
     produit = relationship("Produit", foreign_keys=[produit_id])
 
 
+# --- Extensions README (audit, notifications, téléphone, caisse, commerçants) ---
+
+class PhoneVerification(Base):
+    __tablename__ = "phone_verifications"
+    id = Column(Integer, primary_key=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=False, index=True)
+    telephone = Column(String(40), nullable=False)
+    code = Column(String(12), nullable=False)
+    expires_at = Column(DateTime, nullable=False)
+    attempts = Column(Integer, nullable=False, default=0)
+    verified_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    client = relationship("Client", foreign_keys=[client_id])
+
+
+class Notification(Base):
+    __tablename__ = "notifications"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True, index=True)
+    client_id = Column(Integer, ForeignKey("clients.id"), nullable=True, index=True)
+    type = Column(String(60), nullable=False, default="info")
+    titre = Column(String(160), nullable=False)
+    message = Column(Text, nullable=False, default="")
+    lu = Column(Boolean, nullable=False, default=False)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class AuditLog(Base):
+    __tablename__ = "audit_logs"
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True, index=True)
+    action = Column(String(120), nullable=False)
+    entity_type = Column(String(80), nullable=False, default="")
+    entity_id = Column(String(80), nullable=False, default="")
+    details = Column(Text, nullable=False, default="")
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+
+
+class CashSession(Base):
+    __tablename__ = "cash_sessions"
+    id = Column(Integer, primary_key=True)
+    point_id = Column(Integer, ForeignKey("points_de_vente.id"), nullable=False, index=True)
+    opened_by = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    closed_by = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    ouverture_montant = Column(Integer, nullable=False, default=0)
+    cloture_montant = Column(Integer, nullable=False, default=0)
+    statut = Column(String(30), nullable=False, default="ouverte")  # ouverte/cloturee
+    opened_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    closed_at = Column(DateTime, nullable=True)
+    note = Column(Text, nullable=False, default="")
+    point = relationship("PointDeVente", foreign_keys=[point_id])
+
+
+class Merchant(Base):
+    __tablename__ = "merchants"
+    id = Column(Integer, primary_key=True)
+    nom = Column(String(160), nullable=False)
+    type_commercant = Column(String(40), nullable=False, default="revendeur_direct")  # revendeur_direct/transformateur
+    contact = Column(String(120), nullable=False, default="")
+    telephone = Column(String(40), nullable=False, default="")
+    adresse = Column(String(255), nullable=False, default="")
+    point_id = Column(Integer, ForeignKey("points_de_vente.id"), nullable=True)
+    statut = Column(String(30), nullable=False, default="actif")
+    plafond_credit = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    point = relationship("PointDeVente", foreign_keys=[point_id])
+
+
+class StockMovement(Base):
+    __tablename__ = "stock_movements"
+    id = Column(Integer, primary_key=True)
+    produit_id = Column(Integer, ForeignKey("produits.id"), nullable=False, index=True)
+    quantite = Column(Integer, nullable=False)
+    unite = Column(String(30), nullable=False, default="unité")
+    source_type = Column(String(40), nullable=False, default="")  # fournisseur/stock_general/point/commercant
+    source_id = Column(Integer, nullable=True)
+    destination_type = Column(String(40), nullable=False, default="")
+    destination_id = Column(Integer, nullable=True)
+    type_mouvement = Column(String(40), nullable=False, default="ajustement")
+    reference = Column(String(120), nullable=False, default="")
+    lot = Column(String(120), nullable=False, default="")
+    motif = Column(Text, nullable=False, default="")
+    statut = Column(String(30), nullable=False, default="valide")
+    auteur_id = Column(Integer, ForeignKey("utilisateurs.id"), nullable=True)
+    created_at = Column(DateTime, nullable=False, default=datetime.utcnow)
+    produit = relationship("Produit", foreign_keys=[produit_id])
+    auteur = relationship("Utilisateur", foreign_keys=[auteur_id])
+
+
 # --- Initialisation / seed -------------------------------------------------
 
 _ADDED_COLUMNS = {
@@ -466,6 +558,9 @@ _ADDED_COLUMNS = {
         ("activation_token", "VARCHAR(120)"),
         ("activation_expires", "DATETIME"),
         ("created_by", "INTEGER"),
+        ("validation_statut", "VARCHAR(30) NOT NULL DEFAULT 'valide'"),
+        ("valide_par", "INTEGER"),
+        ("valide_le", "DATETIME"),
     ],
     "clients": [
         ("telephone", "VARCHAR(40) NOT NULL DEFAULT ''"),
@@ -514,213 +609,26 @@ def _seed() -> None:
         if session.query(Utilisateur).count() > 0:
             return
 
-        # --- Comptes de démonstration (les deux README) ---
-        dash = Utilisateur(username="dash", role=ROLE_DASH,
-                           nom="Système", prenom="Dash", email="dash@example.com")
-        dash.set_password("dash123")
-        superadmin = Utilisateur(username="superadmin", role=ROLE_SUPER_ADMIN,
-                                 nom="Propriétaire", prenom="Super",
-                                 email="superadmin@example.com")
-        superadmin.set_password("super123")
-        admin = Utilisateur(username="admin", role=ROLE_ADMIN,
-                            nom="Administrateur", prenom="Système",
-                            email="admin@example.com")
-        admin.set_password("admin123")
-        rh = Utilisateur(username="rh", role=ROLE_RH, nom="Ndiaye", prenom="Fatou",
-                         email="rh@example.com")
-        rh.set_password("rh123")
-        resp = Utilisateur(username="resp1", role=ROLE_RESPONSABLE,
-                           nom="Fall", prenom="Moussa", email="resp1@example.com")
-        resp.set_password("resp123")
-        agent = Utilisateur(username="agent1", role=ROLE_AGENT,
-                            nom="Sarr", prenom="Aminata", email="agent1@example.com")
-        agent.set_password("agent123")
-        extra = Utilisateur(username="extra1", role=ROLE_EXTRA,
-                            nom="Diop", prenom="Étude", email="extra1@example.com")
-        extra.set_password("extra123")
-        gerant = Utilisateur(username="gerant", role=ROLE_GERANT,
-                             nom="Sow", prenom="Abdou", email="gerant@example.com")
-        gerant.set_password("gerant123")
-        commune = Utilisateur(username="commune", role=ROLE_RESP_COMMUNE,
-                              nom="Faye", prenom="Ndèye", email="commune@example.com")
-        commune.set_password("commune123")
-        quartier = Utilisateur(username="quartier", role=ROLE_RESP_QUARTIER,
-                               nom="Gueye", prenom="Ibrahima",
-                               email="quartier@example.com")
-        quartier.set_password("quartier123")
-        session.add_all([dash, superadmin, admin, rh, resp, agent, extra,
-                         gerant, commune, quartier])
-        session.flush()
+        # Compte système Dash uniquement (créé au démarrage).
+        # Le propriétaire/admin est créé ensuite par Dash via l'interface, avec lien email d'activation.
+        dash_username = (os.getenv("DASH_USER", "dash") or "dash").strip()
+        dash_password = os.getenv("DASH_PWD", "change-me")
+        dash_email = os.getenv("DASH_EMAIL", "").strip()
+        dash_phone = os.getenv("DASH_PHONE", "").strip()
+        dash_nom = os.getenv("DASH_NOM", "dash").strip() or "dash"
 
-        # --- Hiérarchie territoriale ---
-        dakar = Departement(nom="Dakar", code="DK", gerant_id=gerant.id)
-        thies = Departement(nom="Thiès", code="TH")
-        session.add_all([dakar, thies])
-        session.flush()
-
-        plateau = Commune(nom="Dakar Plateau", departement_id=dakar.id,
-                          responsable_id=commune.id)
-        grand_dakar = Commune(nom="Grand Dakar", departement_id=dakar.id)
-        thies_commune = Commune(nom="Thiès Commune", departement_id=thies.id)
-        session.add_all([plateau, grand_dakar, thies_commune])
-        session.flush()
-
-        medina = Quartier(nom="Médina", commune_id=plateau.id,
-                          responsable_id=quartier.id)
-        grand_yoff = Quartier(nom="Grand Yoff", commune_id=grand_dakar.id)
-        thies_centre = Quartier(nom="Thiès Centre", commune_id=thies_commune.id)
-        session.add_all([medina, grand_yoff, thies_centre])
-        session.flush()
-
-        gerant.departement_id = dakar.id
-        commune.commune_id = plateau.id
-        commune.departement_id = dakar.id
-        quartier.quartier_id = medina.id
-        quartier.commune_id = plateau.id
-        quartier.departement_id = dakar.id
-
-        # --- Points de vente ---
-        point_dakar = PointDeVente(nom="Point Dakar Centre",
-                                   adresse="Avenue Cheikh Anta Diop, Dakar",
-                                   responsable_id=resp.id,
-                                   departement_id=dakar.id,
-                                   commune_id=plateau.id,
-                                   quartier_id=medina.id)
-        point_thies = PointDeVente(nom="Point Thiès",
-                                   adresse="Route de Mbour, Thiès",
-                                   departement_id=thies.id,
-                                   commune_id=thies_commune.id,
-                                   quartier_id=thies_centre.id)
-        session.add_all([point_dakar, point_thies])
-        session.flush()
-        resp.point_id = point_dakar.id
-        resp.quartier_id = medina.id
-        resp.commune_id = plateau.id
-        resp.departement_id = dakar.id
-        agent.point_id = point_dakar.id
-        agent.quartier_id = medina.id
-        agent.commune_id = plateau.id
-        agent.departement_id = dakar.id
-
-        # --- Produits (prix unitaires + conditionnement) ---
-        produits = [
-            Produit(nom="Riz", categorie="denrée", fournisseur="Riz du Fleuve",
-                    unite_base="kg", contenu_unitaire=50,
-                    prix_achat=18_000, prix_vente=22_000,
-                    prix_unitaire_achat=360, prix_unitaire_vente=500,
-                    stock_global=40),
-            Produit(nom="Huile", categorie="denrée", fournisseur="Senhuile",
-                    unite_base="litre", contenu_unitaire=5,
-                    prix_achat=5_500, prix_vente=7_000,
-                    prix_unitaire_achat=1_100, prix_unitaire_vente=1_400,
-                    stock_global=60),
-            Produit(nom="Sucre", categorie="denrée", fournisseur="CSS",
-                    unite_base="kg", contenu_unitaire=50,
-                    prix_achat=22_000, prix_vente=27_000,
-                    prix_unitaire_achat=440, prix_unitaire_vente=600,
-                    stock_global=25),
-            Produit(nom="Savon", categorie="hygiène", fournisseur="Sodefitex",
-                    unite_base="pièce", contenu_unitaire=1,
-                    prix_achat=400, prix_vente=600,
-                    prix_unitaire_achat=400, prix_unitaire_vente=600,
-                    stock_global=300),
-            Produit(nom="Lait en poudre", categorie="denrée", fournisseur="Laitiers",
-                    unite_base="sachet", contenu_unitaire=1,
-                    prix_achat=4_000, prix_vente=5_200,
-                    prix_unitaire_achat=4_000, prix_unitaire_vente=5_200,
-                    stock_global=80),
-            Produit(nom="Café", categorie="denrée", fournisseur="Café Touba",
-                    unite_base="kg", contenu_unitaire=1,
-                    prix_achat=3_200, prix_vente=4_200,
-                    prix_unitaire_achat=3_200, prix_unitaire_vente=4_200,
-                    stock_global=50),
-        ]
-        session.add_all(produits)
-        session.flush()
-
-        # Approvisionnement initial des points (déduit du stock global).
-        dotations = [
-            (point_dakar, produits[0], 10),
-            (point_dakar, produits[1], 20),
-            (point_dakar, produits[2], 5),
-            (point_dakar, produits[3], 100),
-            (point_dakar, produits[4], 20),
-            (point_dakar, produits[5], 15),
-            (point_thies, produits[0], 5),
-            (point_thies, produits[1], 10),
-            (point_thies, produits[4], 10),
-        ]
-        for point, produit, qte in dotations:
-            produit.stock_global -= qte
-            session.add(Inventaire(point_id=point.id, produit_id=produit.id,
-                                   quantite=qte))
-
-        session.add(Compte(liquidites=2_000_000))
-
-        # --- Clients ---
-        clients = [
-            Client(nom="Diop", prenom="Awa", adresse="Médina, Dakar",
-                   telephone="77 000 00 01",
-                   palier=0, compte_rds=0, valide=True,
-                   agent_id=agent.id, point_id=point_dakar.id,
-                   quartier_id=medina.id),
-            Client(nom="Ba", prenom="Mamadou", adresse="Grand Yoff, Dakar",
-                   telephone="77 000 00 02",
-                   palier=2, compte_rds=1, valide=True,
-                   agent_id=agent.id, point_id=point_dakar.id,
-                   quartier_id=grand_yoff.id),
-            Client(nom="Ndiaye", prenom="Khady", adresse="Thiès",
-                   telephone="77 000 00 03",
-                   palier=1, compte_rds=0, valide=False,
-                   agent_id=agent.id, point_id=point_thies.id,
-                   quartier_id=thies_centre.id),
-        ]
-        session.add_all(clients)
-        session.flush()
-
-        for client in clients:
-            utilisateur = Utilisateur(
-                username=f"client{client.id}", role="client",
-                nom=client.nom, prenom=client.prenom,
-            )
-            utilisateur.set_password("client123")
-            session.add(utilisateur)
-            session.flush()
-            client.user_id = utilisateur.id
-
-        # --- Facture fournisseur de démonstration (décomposition) ---
-        facture = FactureFournisseur(
-            fournisseur="Grossiste Marché Castors", reference="FA-2026-001",
-            date_facture=date.today(), montant_total=350_000, cree_par=rh.id)
-        session.add(facture)
-        session.flush()
-        session.add(LigneFacture(
-            facture_id=facture.id, produit_id=produits[0].id,
-            designation="Riz parfumé", conditionnement="10 sacs de 50 kg",
-            nombre_colis=10, contenu_par_colis=50, unite_base="kg",
-            cout_total=200_000, quantite_base=500,
-            prix_unitaire_achat=400, prix_unitaire_vente=500))
-        session.add(LigneFacture(
-            facture_id=facture.id, produit_id=produits[1].id,
-            designation="Huile végétale", conditionnement="10 cartons de 25 sachets",
-            nombre_colis=10, contenu_par_colis=25, unite_base="sachet",
-            cout_total=150_000, quantite_base=250,
-            prix_unitaire_achat=600, prix_unitaire_vente=800))
-
-        # --- Commande de démonstration ---
-        commande = Commande(client_id=clients[0].id, point_id=point_dakar.id,
-                            statut="en_attente", montant=10_000,
-                            cree_par=clients[0].user_id,
-                            note="Livraison au point Dakar Centre")
-        session.add(commande)
-        session.flush()
-        session.add(LigneCommande(commande_id=commande.id,
-                                  produit_id=produits[3].id, quantite=10,
-                                  prix_unitaire=600, montant=6_000))
-        session.add(LigneCommande(commande_id=commande.id,
-                                  produit_id=produits[5].id, quantite=1,
-                                  prix_unitaire=4_000, montant=4_000))
-
+        dash = Utilisateur(
+            username=dash_username,
+            role=ROLE_DASH,
+            nom=dash_nom,
+            prenom="",
+            email=dash_email,
+            telephone=dash_phone,
+            actif=True,
+            validation_statut="valide",
+        )
+        dash.set_password(dash_password)
+        session.add(dash)
         session.commit()
     except Exception:
         session.rollback()

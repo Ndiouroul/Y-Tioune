@@ -91,6 +91,21 @@
 </div>
 
 <div class="card">
+    <h2>Vérification du téléphone</h2>
+    <p class="muted">Mécanisme indépendant (README §3.2) : génération de code, expiration, tentatives limitées.</p>
+    <form method="post" action="{{ url_for('client_telephone', client_id=client.id) }}" class="form-grid">
+        <input type="hidden" name="action" value="demander">
+        <div><label>Téléphone</label><input name="telephone" value="{{ client.telephone }}" placeholder="+221..."></div>
+        <div style="display:flex;align-items:end"><button class="btn secondary" type="submit">Générer un code</button></div>
+    </form>
+    <form method="post" action="{{ url_for('client_telephone', client_id=client.id) }}" class="form-grid mt">
+        <input type="hidden" name="action" value="verifier">
+        <div><label>Code reçu</label><input name="code" placeholder="000000"></div>
+        <div style="display:flex;align-items:end"><button class="btn" type="submit">Vérifier</button></div>
+    </form>
+</div>
+
+<div class="card">
     <h2>Historique des prêts</h2>
     {% if historique %}
     <div class="table-wrap">

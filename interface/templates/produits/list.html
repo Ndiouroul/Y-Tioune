@@ -1,40 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Produits{% endblock %}
 {% block content %}
-<h1>Produits</h1>
-<p class="subtitle">Catalogue des produits et stock global. L'approvisionnement des
-points de vente se fait depuis la page « Points de vente ».</p>
+<style>
+  .modal-overlay{position:fixed;inset:0;background:rgba(15,34,51,.35);opacity:0;pointer-events:none;transition:opacity .28s ease;z-index:120;}
+  .modal-overlay.open{opacity:1;pointer-events:auto;}
+  .modal-panel{position:fixed;top:50%;left:50%;width:min(720px,94vw);max-height:90vh;background:#fff;color:#182230;border-radius:16px;box-shadow:0 24px 60px rgba(16,32,51,.18);transform:translate(60vw,-50%);transition:transform .32s cubic-bezier(.22,.9,.24,1),opacity .28s ease;opacity:0;z-index:130;overflow-y:auto;padding:1.25rem 1.25rem 1.5rem;}
+  .modal-overlay.open .modal-panel{transform:translate(-50%,-50%);opacity:1;}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--bordure);}
+  .modal-head h2{margin:0;font-size:1.25rem;}
+  .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
+  .modal-close:hover{background:#f4f8fb;}
+  @media (max-width:700px){
+    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
+    .modal-overlay.open .modal-panel{transform:translateX(0);}
+  }
+</style>
 
-{% if current_user.role in ['admin', 'rh'] %}
-<div class="card">
-    <h2>Nouveau produit</h2>
-    <form method="post" action="{{ url_for('produits_list') }}">
-        <div class="form-grid">
-            <div>
-                <label for="nom">Nom *</label>
-                <input id="nom" name="nom" required>
-            </div>
-            <div>
-                <label for="categorie">Catégorie</label>
-                <input id="categorie" name="categorie" value="denrée">
-            </div>
-            <div>
-                <label for="prix_achat">Prix d'achat (F)</label>
-                <input id="prix_achat" name="prix_achat" type="number" min="0" value="0" required>
-            </div>
-            <div>
-                <label for="prix_vente">Prix de vente (F)</label>
-                <input id="prix_vente" name="prix_vente" type="number" min="0" value="0" required>
-            </div>
-            <div>
-                <label for="stock_global">Stock global initial</label>
-                <input id="stock_global" name="stock_global" type="number" min="0" value="0" required>
-            </div>
-        </div>
-        <button class="btn mt" type="submit">Créer le produit</button>
-    </form>
+<div class="flex between">
+    <div>
+        <h1>Produits</h1>
+        <p class="subtitle">Catalogue des produits et stock global. L'approvisionnement des
+        points de vente se fait depuis la page « Points de vente ».</p>
+    </div>
+    {% if current_user.role in ['dash', 'super_admin', 'admin', 'rh'] %}
+    <button class="btn" type="button" id="btn-nouveau-produit">Créer nouveau produit</button>
+    {% endif %}
 </div>
-{% endif %}
 
 <div class="card">
     {% if produits %}
@@ -59,4 +50,61 @@ points de vente se fait depuis la page « Points de vente ».</p>
     <p class="empty">Aucun produit.</p>
     {% endif %}
 </div>
+
+{% if current_user.role in ['dash', 'super_admin', 'admin', 'rh'] %}
+<div class="modal-overlay" id="modal-produit" aria-hidden="true">
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-produit-title">
+    <div class="modal-head">
+      <h2 id="modal-produit-title">Nouveau produit</h2>
+      <button type="button" class="modal-close" id="btn-fermer-produit" aria-label="Fermer">&times;</button>
+    </div>
+    <p class="subtitle">Renseignez les informations du produit.</p>
+    <form method="post" action="{{ url_for('produits_list') }}">
+        <div class="form-grid">
+            <div>
+                <label for="nom">Nom *</label>
+                <input id="nom" name="nom" required>
+            </div>
+            <div>
+                <label for="categorie">Catégorie</label>
+                <input id="categorie" name="categorie" value="denrée">
+            </div>
+            <div>
+                <label for="prix_achat">Prix d'achat (F)</label>
+                <input id="prix_achat" name="prix_achat" type="number" min="0" value="0" required>
+            </div>
+            <div>
+                <label for="prix_vente">Prix de vente (F)</label>
+                <input id="prix_vente" name="prix_vente" type="number" min="0" value="0" required>
+            </div>
+            <div>
+                <label for="stock_global">Stock global initial</label>
+                <input id="stock_global" name="stock_global" type="number" min="0" value="0" required>
+            </div>
+        </div>
+        <div class="flex mt">
+            <button class="btn" type="submit">Créer le produit</button>
+            <button class="btn secondary" type="button" id="btn-annuler-produit">Annuler</button>
+        </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var btn = document.getElementById('btn-nouveau-produit');
+  var modal = document.getElementById('modal-produit');
+  var closeBtn = document.getElementById('btn-fermer-produit');
+  var cancelBtn = document.getElementById('btn-annuler-produit');
+  if (!btn || !modal) return;
+  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+  function close(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  btn.addEventListener('click', open);
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (cancelBtn) cancelBtn.addEventListener('click', close);
+  modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
+{% endif %}
 {% endblock %}

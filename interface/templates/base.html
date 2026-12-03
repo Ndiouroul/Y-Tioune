@@ -3,40 +3,79 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{% block title %}Maison d'incubation{% endblock %} — Y-Tioune</title>
+    <title>{% block title %}Accueil{% endblock %} — Yessal Gui</title>
+    <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='files/favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+    {% block head_extra %}{% endblock %}
 </head>
-<body>
+<body class="{% block body_class %}{% endblock %}">
+    {% block site_header %}
     <header class="topbar">
-        <a class="brand" href="{{ url_for('index') }}">
-            <img src="{{ url_for('static', filename='files/logo.jpeg') }}" alt="Y-Tioune Logo" width="30" height="30" style="border-radius:8px; object-fit:cover;">
-            Maison d'incubation
-        </a>
-        {% if current_user %}
-        <nav class="nav">
-            {% for endpoint, label, _ in nav %}
-            <a href="{{ url_for(endpoint) }}"
-               class="{% if request.endpoint == endpoint %}active{% endif %}">{{ label }}</a>
-            {% endfor %}
-        </nav>
-        <div class="userbox">
-            <span>{{ current_user.nom_complet }}</span>
-            <span class="role">{{ role_label(current_user.role) }}</span>
-            <a href="{{ url_for('logout') }}">Déconnexion</a>
+        <div class="topbar-inner">
+            <a class="brand" href="{{ url_for('index') }}">
+                <img src="{{ url_for('static', filename='files/favicon.svg') }}" alt="Yessal Gui" width="32" height="32" style="border-radius:10px; object-fit:cover;">
+                <span style="color:#fff;margin-left:8px;font-weight:700;">Yessal-Gui</span>
+            </a>
+            <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-sidebar">
+                <span></span><span></span><span></span>
+            </button>
+            <div class="nav-backdrop" data-nav-close></div>
+            <aside class="app-sidebar" id="app-sidebar" aria-label="Menu">
+                <div class="sidebar-head">
+                    <span class="sidebar-title">Navigation</span>
+                    <button class="nav-close" type="button" aria-label="Fermer le menu" data-nav-close>&times;</button>
+                </div>
+                {% if current_user %}
+                <nav class="nav">
+                    {% for endpoint, label, _ in nav %}
+                    <a href="{{ url_for(endpoint) }}"
+                       class="{% if request.endpoint == endpoint %}active{% endif %}">{{ label }}</a>
+                    {% endfor %}
+                </nav>
+                <div class="userbox">
+                    <span class="user-name">{{ current_user.nom_complet }}</span>
+                    <span class="role">{{ role_label(current_user.role) }}</span>
+                    <a href="{{ url_for('logout') }}" class="logout-link">Déconnexion</a>
+                </div>
+                {% else %}
+                <nav class="nav">
+                    <a href="{{ url_for('index') }}" class="{% if request.endpoint == 'index' %}active{% endif %}">Accueil</a>
+                    <a href="{{ url_for('login') }}" class="{% if request.endpoint == 'login' %}active{% endif %}">Connexion</a>
+                </nav>
+                {% endif %}
+            </aside>
         </div>
-        {% endif %}
     </header>
+    {% endblock %}
 
+    {% block main_wrap %}
     <main class="container">
         {% with messages = get_flashed_messages(with_categories=true) %}
+        {% if messages %}
+        <div class="flashes">
             {% for category, message in messages %}
             <div class="flash {{ category }}">{{ message }}</div>
             {% endfor %}
+        </div>
+        {% endif %}
         {% endwith %}
-
         {% block content %}{% endblock %}
     </main>
+    {% endblock %}
 
-    <footer>Maison d'incubation — Y-Tioune · Flask · architecture hexagonale</footer>
+    {% block site_footer %}{% endblock %}
+    <script>
+    (function(){
+      var body=document.body, toggle=document.querySelector('.nav-toggle'), sidebar=document.getElementById('app-sidebar');
+      if(!toggle||!sidebar) return;
+      function closeNav(){ body.classList.remove('nav-open'); toggle.setAttribute('aria-expanded','false'); }
+      function openNav(){ body.classList.add('nav-open'); toggle.setAttribute('aria-expanded','true'); }
+      toggle.addEventListener('click', function(){ body.classList.contains('nav-open') ? closeNav() : openNav(); });
+      document.querySelectorAll('[data-nav-close]').forEach(function(el){ el.addEventListener('click', closeNav); });
+      document.addEventListener('keydown', function(e){ if(e.key==='Escape') closeNav(); });
+      window.addEventListener('resize', function(){ if(window.innerWidth>900) closeNav(); });
+      sidebar.querySelectorAll('a').forEach(function(a){ a.addEventListener('click', function(){ if(window.innerWidth<=900) closeNav(); }); });
+    })();
+    </script>
 </body>
 </html>

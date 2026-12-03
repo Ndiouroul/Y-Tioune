@@ -1,99 +1,47 @@
 {% extends "base.html" %}
 {% block title %}Personnel{% endblock %}
 {% block content %}
-<h1>Personnel</h1>
-<p class="subtitle">Chaque niveau recrute le niveau inférieur : Super Admin → gérants /
-RH, gérant → responsable de commune, responsable de commune → responsable de quartier,
-responsable de quartier / RH → responsable de point ou agent. Les comptes Extra sont
-limités à {{ max_extra }} et créés par l'administration.</p>
+<style>
+  .modal-overlay{position:fixed;inset:0;background:rgba(15,34,51,.35);opacity:0;pointer-events:none;transition:opacity .28s ease;z-index:120;}
+  .modal-overlay.open{opacity:1;pointer-events:auto;}
+  .modal-panel{position:fixed;top:50%;left:50%;width:min(560px,94vw);max-height:90vh;background:#fff;color:#182230;border-radius:16px;box-shadow:0 24px 60px rgba(16,32,51,.18);transform:translate(60vw,-50%);transition:transform .32s cubic-bezier(.22,.9,.24,1),opacity .28s ease;opacity:0;z-index:130;overflow-y:auto;padding:1.25rem 1.25rem 1.5rem;}
+  .modal-overlay.open .modal-panel{transform:translate(-50%,-50%);opacity:1;}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--bordure);}
+  .modal-head h2{margin:0;font-size:1.25rem;}
+  .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
+  .modal-close:hover{background:#f4f8fb;}
+  .personnel-cards{display:none;}
+  .personnel-card{background:#fff;border:1px solid var(--bordure);border-radius:14px;overflow:hidden;box-shadow:var(--ombre);}
+  .personnel-photo{height:66%;min-height:190px;background:linear-gradient(180deg,#e8f4fb,#d6ecf8);display:flex;align-items:center;justify-content:center;color:#0967a6;font-size:2.4rem;font-weight:700;}
+  .personnel-photo img{width:100%;height:100%;object-fit:cover;display:block;}
+  .personnel-info{padding:1rem;}
+  .personnel-info h3{margin:0 0 .35rem;font-size:1.05rem;}
+  .personnel-info p{margin:.2rem 0;color:var(--muted);font-size:.9rem;}
+  @media (max-width:700px){
+    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);padding:1rem;}
+    .modal-overlay.open .modal-panel{transform:translateX(0);}
+    .personnel-table-wrap{display:none;}
+    .personnel-cards{display:grid;grid-template-columns:1fr;gap:1rem;}
+    .personnel-card{display:flex;flex-direction:column;min-height:320px;}
+    .personnel-photo{flex:0 0 66%;min-height:0;}
+    .personnel-info{flex:1;}
+  }
+</style>
 
-<div class="card">
-    <h2>Créer un compte</h2>
-    <p class="help">Le compte reste inactif jusqu'à l'utilisation du lien d'activation
-    (7 jours). Laissez le mot de passe vide pour laisser le titulaire le définir.</p>
-    <form method="post" action="{{ url_for('personnel_list') }}">
-        <div class="form-grid">
-            <div>
-                <label for="role">Rôle *</label>
-                <select id="role" name="role" required>
-                    {% for role in roles_disponibles %}
-                    <option value="{{ role }}">{{ role_label(role) }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="username">Identifiant *</label>
-                <input id="username" name="username" required>
-            </div>
-            <div>
-                <label for="password">Mot de passe</label>
-                <input id="password" name="password" type="password" minlength="6">
-            </div>
-            <div>
-                <label for="nom">Nom</label>
-                <input id="nom" name="nom">
-            </div>
-            <div>
-                <label for="prenom">Prénom</label>
-                <input id="prenom" name="prenom">
-            </div>
-            <div>
-                <label for="email">E-mail</label>
-                <input id="email" name="email" type="email">
-            </div>
-            <div>
-                <label for="telephone">Téléphone</label>
-                <input id="telephone" name="telephone">
-            </div>
-            <div>
-                <label for="adresse">Adresse</label>
-                <input id="adresse" name="adresse">
-            </div>
-            <div>
-                <label for="point_id">Point (responsable / agent)</label>
-                <select id="point_id" name="point_id">
-                    <option value="">—</option>
-                    {% for point in points %}
-                    <option value="{{ point.id }}">{{ point.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="departement_id">Département</label>
-                <select id="departement_id" name="departement_id">
-                    <option value="">—</option>
-                    {% for departement in departements %}
-                    <option value="{{ departement.id }}">{{ departement.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="commune_id">Commune</label>
-                <select id="commune_id" name="commune_id">
-                    <option value="">—</option>
-                    {% for commune in communes %}
-                    <option value="{{ commune.id }}">{{ commune.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="quartier_id">Quartier</label>
-                <select id="quartier_id" name="quartier_id">
-                    <option value="">—</option>
-                    {% for quartier in quartiers %}
-                    <option value="{{ quartier.id }}">{{ quartier.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-        </div>
-        <button class="btn mt" type="submit">Créer le compte</button>
-    </form>
+<div class="flex between">
+    <div>
+        <h1>Personnel</h1>
+        <p class="subtitle">Gérez les comptes du personnel. La hiérarchie de recrutement est respectée.</p>
+    </div>
+    {% if roles_disponibles %}
+    <button class="btn" type="button" id="btn-nouveau-personnel">Nouveau membre</button>
+    {% endif %}
 </div>
 
 <div class="card">
     <h2>Comptes existants</h2>
     {% if personnel %}
-    <div class="table-wrap">
+    <div class="table-wrap personnel-table-wrap">
         <table>
             <thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Rattachement</th>
                 <th>Contact</th><th>État</th></tr></thead>
@@ -111,12 +59,93 @@ limités à {{ max_extra }} et créés par l'administration.</p>
                     {% if not user.point and not user.departement and not user.commune and not user.quartier %}—{% endif %}
                 </td>
                 <td>{{ user.email or '—' }}{% if user.telephone %}<br>{{ user.telephone }}{% endif %}</td>
-                <td>{% if user.actif %}<span class="badge ok">actif</span>{% else %}<span class="badge danger">en attente</span>{% endif %}</td>
+                <td>
+                    {% if user.actif %}<span class="badge ok">actif</span>
+                    {% elif user.activation_token %}<span class="badge warn">invitation envoyée</span>
+                    {% else %}<span class="badge danger">inactif</span>{% endif %}
+                </td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
+    <div class="personnel-cards">
+        {% for user in personnel %}
+        <article class="personnel-card">
+            <div class="personnel-photo">
+                <span>{{ (user.prenom[:1] ~ user.nom[:1])|upper if (user.prenom or user.nom) else user.username[:2]|upper }}</span>
+            </div>
+            <div class="personnel-info">
+                <h3>{{ user.nom_complet }}</h3>
+                <p><strong>Rôle :</strong> {{ role_label(user.role) }}</p>
+                <p><strong>Identifiant :</strong> <code>{{ user.username }}</code></p>
+                <p><strong>Contact :</strong> {{ user.email or '—' }}{% if user.telephone %} · {{ user.telephone }}{% endif %}</p>
+                <p><strong>Rattachement :</strong>
+                    {% if user.point %}Point : {{ user.point.nom }}{% endif %}
+                    {% if user.departement %} {{ user.departement.nom }}{% endif %}
+                    {% if user.commune %} / {{ user.commune.nom }}{% endif %}
+                    {% if user.quartier %} / {{ user.quartier.nom }}{% endif %}
+                    {% if not user.point and not user.departement and not user.commune and not user.quartier %}—{% endif %}
+                </p>
+                <p>
+                    {% if user.actif %}<span class="badge ok">actif</span>
+                    {% elif user.activation_token %}<span class="badge warn">invitation envoyée</span>
+                    {% else %}<span class="badge danger">inactif</span>{% endif %}
+                </p>
+            </div>
+        </article>
+        {% endfor %}
+    </div>
     {% else %}<p class="empty">Aucun compte.</p>{% endif %}
 </div>
+
+{% if roles_disponibles %}
+<div class="modal-overlay" id="modal-personnel" aria-hidden="true">
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-personnel-title">
+    <div class="modal-head">
+      <h2 id="modal-personnel-title">Nouveau membre</h2>
+      <button type="button" class="modal-close" id="btn-fermer-personnel" aria-label="Fermer">&times;</button>
+    </div>
+    <p class="subtitle">Saisissez l'e-mail et le poste. Un lien d'activation sera envoyé au destinataire.</p>
+    <p class="help">Hiérarchie : Dash → Propriétaire → Gérant départemental → Responsable commune → Responsable quartier → Responsable point / Agent de terrain.</p>
+    <form method="post" action="{{ url_for('personnel_list') }}">
+        <div class="form-grid">
+            <div class="full">
+                <label for="email">E-mail *</label>
+                <input id="email" name="email" type="email" required placeholder="adresse@exemple.com">
+            </div>
+            <div class="full">
+                <label for="role">Poste *</label>
+                <select id="role" name="role" required>
+                    {% for role in roles_disponibles %}
+                    <option value="{{ role }}">{{ role_label(role) }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="flex mt">
+            <button class="btn" type="submit">Créer le compte</button>
+            <button class="btn secondary" type="button" id="btn-annuler-personnel">Annuler</button>
+        </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var btn = document.getElementById('btn-nouveau-personnel');
+  var modal = document.getElementById('modal-personnel');
+  var closeBtn = document.getElementById('btn-fermer-personnel');
+  var cancelBtn = document.getElementById('btn-annuler-personnel');
+  if (!btn || !modal) return;
+  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+  function close(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  btn.addEventListener('click', open);
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (cancelBtn) cancelBtn.addEventListener('click', close);
+  modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
+{% endif %}
 {% endblock %}

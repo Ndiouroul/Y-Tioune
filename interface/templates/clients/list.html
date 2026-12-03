@@ -1,13 +1,28 @@
 {% extends "base.html" %}
 {% block title %}Clients{% endblock %}
 {% block content %}
+<style>
+  .modal-overlay{position:fixed;inset:0;background:rgba(15,34,51,.35);opacity:0;pointer-events:none;transition:opacity .28s ease;z-index:120;}
+  .modal-overlay.open{opacity:1;pointer-events:auto;}
+  .modal-panel{position:fixed;top:50%;left:50%;width:min(720px,94vw);max-height:90vh;background:#fff;color:#182230;border-radius:16px;box-shadow:0 24px 60px rgba(16,32,51,.18);transform:translate(60vw,-50%);transition:transform .32s cubic-bezier(.22,.9,.24,1),opacity .28s ease;opacity:0;z-index:130;overflow-y:auto;padding:1.25rem 1.25rem 1.5rem;}
+  .modal-overlay.open .modal-panel{transform:translate(-50%,-50%);opacity:1;}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--bordure);}
+  .modal-head h2{margin:0;font-size:1.25rem;}
+  .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
+  .modal-close:hover{background:#f4f8fb;}
+  @media (max-width:700px){
+    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
+    .modal-overlay.open .modal-panel{transform:translateX(0);}
+  }
+</style>
+
 <div class="flex between">
     <div>
         <h1>Clients</h1>
         <p class="subtitle">{{ clients|length }} client(s) dans votre périmètre.</p>
     </div>
-    {% if current_user.role in ['admin', 'agent'] %}
-    <a class="btn" href="{{ url_for('clients_inscrire') }}">Inscrire un client</a>
+    {% if current_user.role in ['dash', 'super_admin', 'admin', 'agent', 'resp_quartier'] %}
+    <button class="btn" type="button" id="btn-nouveau-client">Nouveau client</button>
     {% endif %}
 </div>
 
@@ -52,4 +67,83 @@
     <p class="empty">Aucun client pour le moment.</p>
     {% endif %}
 </div>
+
+<div class="modal-overlay" id="modal-client" aria-hidden="true">
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-client-title">
+    <div class="modal-head">
+      <h2 id="modal-client-title">Nouveau client</h2>
+      <button type="button" class="modal-close" id="btn-fermer-client" aria-label="Fermer">&times;</button>
+    </div>
+    <p class="subtitle">Renseignez les informations du client. La photo de profil est recommandée.</p>
+    <form method="post" enctype="multipart/form-data" action="{{ url_for('clients_inscrire') }}">
+        <div class="form-grid">
+            <div>
+                <label for="nom">Nom *</label>
+                <input id="nom" name="nom" required>
+            </div>
+            <div>
+                <label for="prenom">Prénom *</label>
+                <input id="prenom" name="prenom" required>
+            </div>
+            <div>
+                <label for="telephone">Téléphone</label>
+                <input id="telephone" name="telephone">
+            </div>
+            <div class="full">
+                <label for="adresse">Adresse</label>
+                <input id="adresse" name="adresse">
+            </div>
+            <div>
+                <label for="point_id">Point de vente</label>
+                <select id="point_id" name="point_id">
+                    {% for point in points %}
+                    <option value="{{ point.id }}"
+                        {% if current_user.point_id == point.id %}selected{% endif %}>{{ point.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="quartier_id">Quartier</label>
+                <select id="quartier_id" name="quartier_id">
+                    <option value="">—</option>
+                    {% for quartier in quartiers %}
+                    <option value="{{ quartier.id }}"
+                        {% if current_user.quartier_id == quartier.id %}selected{% endif %}>{{ quartier.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="photo_profil">Photo de profil</label>
+                <input id="photo_profil" type="file" name="photo_profil" accept="image/*">
+            </div>
+            <div>
+                <label for="photo_identite">Photo de carte d'identité</label>
+                <input id="photo_identite" type="file" name="photo_identite" accept="image/*,application/pdf">
+                <p class="help">Donnée sensible : accès restreint aux rôles autorisés.</p>
+            </div>
+        </div>
+        <div class="flex mt">
+            <button class="btn" type="submit">Enregistrer le client</button>
+            <button class="btn secondary" type="button" id="btn-annuler-client">Annuler</button>
+        </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var btn = document.getElementById('btn-nouveau-client');
+  var modal = document.getElementById('modal-client');
+  var closeBtn = document.getElementById('btn-fermer-client');
+  var cancelBtn = document.getElementById('btn-annuler-client');
+  if (!btn || !modal) return;
+  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+  function close(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  btn.addEventListener('click', open);
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (cancelBtn) cancelBtn.addEventListener('click', close);
+  modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
 {% endblock %}

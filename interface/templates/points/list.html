@@ -1,55 +1,31 @@
 {% extends "base.html" %}
 {% block title %}Points de vente{% endblock %}
 {% block content %}
-<h1>Points de vente</h1>
-<p class="subtitle">Créez un point, liez-lui un responsable et des produits, puis suivez
-son inventaire.</p>
+<style>
+  .modal-overlay{position:fixed;inset:0;background:rgba(15,34,51,.35);opacity:0;pointer-events:none;transition:opacity .28s ease;z-index:120;}
+  .modal-overlay.open{opacity:1;pointer-events:auto;}
+  .modal-panel{position:fixed;top:50%;left:50%;width:min(720px,94vw);max-height:90vh;background:#fff;color:#182230;border-radius:16px;box-shadow:0 24px 60px rgba(16,32,51,.18);transform:translate(60vw,-50%);transition:transform .32s cubic-bezier(.22,.9,.24,1),opacity .28s ease;opacity:0;z-index:130;overflow-y:auto;padding:1.25rem 1.25rem 1.5rem;}
+  .modal-overlay.open .modal-panel{transform:translate(-50%,-50%);opacity:1;}
+  .modal-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-bottom:.5rem;padding-bottom:.75rem;border-bottom:1px solid var(--bordure);}
+  .modal-head h2{margin:0;font-size:1.25rem;}
+  .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
+  .modal-close:hover{background:#f4f8fb;}
+  @media (max-width:700px){
+    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
+    .modal-overlay.open .modal-panel{transform:translateX(0);}
+  }
+</style>
 
-{% if current_user.role in ['dash', 'super_admin', 'admin', 'rh', 'gerant_departement', 'responsable_commune'] %}
-<div class="card">
-    <h2>Nouveau point de vente</h2>
-    <form method="post" action="{{ url_for('point_nouveau') }}">
-        <div class="form-grid">
-            <div>
-                <label for="nom">Nom *</label>
-                <input id="nom" name="nom" required>
-            </div>
-            <div>
-                <label for="adresse">Adresse</label>
-                <input id="adresse" name="adresse">
-            </div>
-            <div>
-                <label for="departement_id">Département</label>
-                <select id="departement_id" name="departement_id">
-                    <option value="">—</option>
-                    {% for departement in departements %}
-                    <option value="{{ departement.id }}">{{ departement.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="commune_id">Commune</label>
-                <select id="commune_id" name="commune_id">
-                    <option value="">—</option>
-                    {% for commune in communes %}
-                    <option value="{{ commune.id }}">{{ commune.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-            <div>
-                <label for="quartier_id">Quartier</label>
-                <select id="quartier_id" name="quartier_id">
-                    <option value="">—</option>
-                    {% for quartier in quartiers %}
-                    <option value="{{ quartier.id }}">{{ quartier.nom }}</option>
-                    {% endfor %}
-                </select>
-            </div>
-        </div>
-        <button class="btn mt" type="submit">Créer le point</button>
-    </form>
+<div class="flex between">
+    <div>
+        <h1>Points de vente</h1>
+        <p class="subtitle">Créez un point, liez-lui un responsable et des produits, puis suivez
+        son inventaire.</p>
+    </div>
+    {% if current_user.role in ['dash', 'super_admin', 'admin', 'rh', 'gerant_departement', 'responsable_commune'] %}
+    <button class="btn" type="button" id="btn-nouveau-point">Nouveau point de vente</button>
+    {% endif %}
 </div>
-{% endif %}
 
 {% for point in points %}
 <div class="card">
@@ -128,5 +104,77 @@ son inventaire.</p>
 
 {% if not points %}
 <div class="card"><p class="empty">Aucun point de vente.</p></div>
+{% endif %}
+
+{% if current_user.role in ['dash', 'super_admin', 'admin', 'rh', 'gerant_departement', 'responsable_commune'] %}
+<div class="modal-overlay" id="modal-point" aria-hidden="true">
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modal-point-title">
+    <div class="modal-head">
+      <h2 id="modal-point-title">Nouveau point de vente</h2>
+      <button type="button" class="modal-close" id="btn-fermer-point" aria-label="Fermer">&times;</button>
+    </div>
+    <p class="subtitle">Renseignez les informations du point de vente.</p>
+    <form method="post" action="{{ url_for('point_nouveau') }}">
+        <div class="form-grid">
+            <div>
+                <label for="nom">Nom *</label>
+                <input id="nom" name="nom" required>
+            </div>
+            <div>
+                <label for="adresse">Adresse</label>
+                <input id="adresse" name="adresse">
+            </div>
+            <div>
+                <label for="departement_id">Département</label>
+                <select id="departement_id" name="departement_id">
+                    <option value="">—</option>
+                    {% for departement in departements %}
+                    <option value="{{ departement.id }}">{{ departement.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="commune_id">Commune</label>
+                <select id="commune_id" name="commune_id">
+                    <option value="">—</option>
+                    {% for commune in communes %}
+                    <option value="{{ commune.id }}">{{ commune.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div>
+                <label for="quartier_id">Quartier</label>
+                <select id="quartier_id" name="quartier_id">
+                    <option value="">—</option>
+                    {% for quartier in quartiers %}
+                    <option value="{{ quartier.id }}">{{ quartier.nom }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+        </div>
+        <div class="flex mt">
+            <button class="btn" type="submit">Créer le point</button>
+            <button class="btn secondary" type="button" id="btn-annuler-point">Annuler</button>
+        </div>
+    </form>
+  </div>
+</div>
+
+<script>
+(function() {
+  var btn = document.getElementById('btn-nouveau-point');
+  var modal = document.getElementById('modal-point');
+  var closeBtn = document.getElementById('btn-fermer-point');
+  var cancelBtn = document.getElementById('btn-annuler-point');
+  if (!btn || !modal) return;
+  function open(){ modal.classList.add('open'); modal.setAttribute('aria-hidden','false'); document.body.style.overflow='hidden'; }
+  function close(){ modal.classList.remove('open'); modal.setAttribute('aria-hidden','true'); document.body.style.overflow=''; }
+  btn.addEventListener('click', open);
+  if (closeBtn) closeBtn.addEventListener('click', close);
+  if (cancelBtn) cancelBtn.addEventListener('click', close);
+  modal.addEventListener('click', function(e){ if (e.target === modal) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && modal.classList.contains('open')) close(); });
+})();
+</script>
 {% endif %}
 {% endblock %}
