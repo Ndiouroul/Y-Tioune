@@ -7,7 +7,7 @@
   .yg-body{background:#f4f8fb;color:#182230;}
   .yg-body .topbar{position:sticky;top:0;z-index:60}
   .yg-nav{padding:0}
-  .yg-nav .topbar-inner{max-width:1240px;padding:.85rem 1.25rem}
+  .yg-nav .topbar-inner{max-width:1240px;padding:.72rem 1rem}
   .yg-nav-links{display:flex;gap:.35rem;flex-wrap:wrap;align-items:center}
   .yg-nav-links a{padding:.5rem .8rem;border-radius:999px;text-decoration:none;font-size:.92rem;font-weight:600;color:rgba(255,255,255,.92)}
   .yg-nav-links a:hover,.yg-nav-links a.active{background:rgba(255,255,255,.16);color:#fff}
@@ -82,42 +82,6 @@
   @media (max-width:980px){.yg-hero-grid,.yg-cta-box,.yg-footer-grid{grid-template-columns:1fr}.yg-categories,.yg-grid-3,.yg-products,.yg-visual-strip{grid-template-columns:repeat(2,minmax(0,1fr))}.yg-cta-actions{justify-content:flex-start}}
   @media (max-width:700px){.yg-hero{padding-top:3.5rem}.yg-hero-stats,.yg-categories,.yg-grid-3,.yg-products,.yg-visual-strip{grid-template-columns:1fr}.yg-section-head{flex-direction:column;align-items:start}.yg-mock,.yg-mock-img{min-height:260px;height:260px}}
 </style>
-{% endblock %}
-
-{% block site_header %}
-<header class="topbar yg-nav">
-  <div class="topbar-inner">
-    <a class="brand" href="{{ url_for('index') }}">
-      <img src="{{ url_for('static', filename='files/favicon.svg') }}" alt="Yessal Gui" width="34" height="34" style="border-radius:10px; object-fit:cover;">
-      <span style="color:#fff;margin-left:8px;font-weight:700;">Yessal-Gui</span>
-    </a>
-    <button class="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="app-sidebar">
-      <span></span><span></span><span></span>
-    </button>
-    <div class="nav-backdrop" data-nav-close></div>
-    <aside class="app-sidebar" id="app-sidebar" aria-label="Menu">
-      <div class="sidebar-head">
-        <span class="sidebar-title">Navigation</span>
-        <button class="nav-close" type="button" aria-label="Fermer le menu" data-nav-close>&times;</button>
-      </div>
-      <nav class="yg-nav-links nav" aria-label="Navigation principale">
-        <a href="#presentation" class="active">Présentation</a>
-        <a href="#comment">Comment ça marche</a>
-        <a href="{{ url_for('catalogue_public') }}">Catalogue</a>
-        <a href="#impact">Impact</a>
-      </nav>
-      <div class="yg-nav-actions userbox">
-        {% if current_user %}
-          <a class="yg-btn yg-btn-secondary" href="{{ url_for('dashboard') }}">Tableau de bord</a>
-          <a class="yg-btn yg-btn-primary" href="{{ url_for('logout') }}">Déconnexion</a>
-        {% else %}
-          <a class="yg-btn yg-btn-secondary" href="{{ url_for('login') }}">Connexion</a>
-          <a class="yg-btn yg-btn-primary" href="#contact">Nous contacter</a>
-        {% endif %}
-      </div>
-    </aside>
-  </div>
-</header>
 {% endblock %}
 
 {% block main_wrap %}
@@ -202,21 +166,32 @@
     </div>
   </section>
 
-  <section class="yg-section" id="catalogue">
+  <section class="yg-section" id="decouvrir">
     <div class="yg-container">
       <div class="yg-section-head reveal">
         <div>
-          <span class="yg-eyebrow">Catalogue</span>
-          <h2>Les produits disponibles</h2>
+          <span class="yg-eyebrow">Découverte</span>
+          <h2>Tout ce dont votre réseau a besoin, au même endroit.</h2>
         </div>
-        <p>Le catalogue public affiche les produits enregistrés. Il est actuellement prêt à accueillir vos premiers produits.</p>
+        <p>Explorez les fonctionnalités de la plateforme, puis parcourez le catalogue public
+        dans un espace dédié pour découvrir les produits disponibles.</p>
       </div>
-      <div class="yg-products">
-        <article class="yg-produit reveal yg-empty-catalogue">
-          <div class="yg-empty-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7"/><path d="M12 11v10"/></svg></div>
-          <h3>Catalogue vide</h3>
-          <p>Aucun produit n'est encore disponible. Les produits apparaîtront ici dès qu'ils seront ajoutés par l'équipe habilitée.</p>
+      <div class="yg-grid-3">
+        <article class="yg-card reveal">
+          <h3>Catalogue public</h3>
+          <p class="yg-muted">Parcourez les produits, leurs formats et leurs prix dans un
+          catalogue séparé, accessible à tous.</p>
           <a class="yg-btn yg-btn-primary" href="{{ url_for('catalogue_public') }}" style="margin-top:1rem">Ouvrir le catalogue</a>
+        </article>
+        <article class="yg-card reveal">
+          <h3>Commandes &amp; retraits</h3>
+          <p class="yg-muted">Composez un panier, suivez l'état de vos commandes et retirez
+          vos produits au point de distribution choisi.</p>
+        </article>
+        <article class="yg-card reveal">
+          <h3>Pilotage &amp; transparence</h3>
+          <p class="yg-muted">Stocks, caisse, prêts à paliers et comptabilité : chaque
+          opération est tracée et consultable selon votre rôle.</p>
         </article>
       </div>
     </div>

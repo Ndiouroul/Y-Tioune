@@ -21,7 +21,8 @@
             <tr><th>Remboursé</th><td>{{ "{:,}".format(pret.montant_rembourse).replace(',', ' ') }} F</td></tr>
             <tr><th>Restant</th><td><strong>{{ "{:,}".format(pret.montant_restant).replace(',', ' ') }} F</strong></td></tr>
             <tr><th>Date d'accord</th><td>{{ pret.date_accord }}</td></tr>
-            <tr><th>Échéance (15 j)</th><td>{{ pret.date_echeance }}</td></tr>
+            <tr><th>Durée convenue</th><td>{{ pret.duree_jours }} jour(s)</td></tr>
+            <tr><th>Échéance contractuelle</th><td>{{ pret.date_echeance }}</td></tr>
             <tr><th>Jours écoulés</th><td>{{ pret.jours_ecoules }}</td></tr>
             <tr><th>Statut</th><td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td></tr>
             {% if pret.date_solde %}<tr><th>Soldé le</th><td>{{ pret.date_solde }}</td></tr>{% endif %}

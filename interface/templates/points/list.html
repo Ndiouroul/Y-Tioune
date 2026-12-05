@@ -11,7 +11,7 @@
   .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
   .modal-close:hover{background:#f4f8fb;}
   @media (max-width:700px){
-    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
+    .modal-panel{top:3vh;left:3vw;right:3vw;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
     .modal-overlay.open .modal-panel{transform:translateX(0);}
   }
 </style>
@@ -27,8 +27,29 @@
     {% endif %}
 </div>
 
+<div class="entity-cards">
+    {% for point in points %}
+    <a class="entity-card" href="{{ url_for('point_detail', point_id=point.id) }}">
+        <div class="entity-media">
+            <span class="entity-badge">Point de vente</span>
+            <div class="entity-placeholder">{{ point.nom[:2]|upper }}</div>
+        </div>
+        <div class="entity-body">
+            <h3>{{ point.nom }}</h3>
+            <p><strong>Adresse :</strong> {{ point.adresse or '—' }}</p>
+            <p><strong>Responsable :</strong> {{ point.responsable.nom_complet if point.responsable else 'non affecté' }}</p>
+            <p><strong>Produits en stock :</strong> {{ inventaires[point.id]|length }}</p>
+            <div class="entity-meta">
+                <span class="badge {% if point.actif %}ok{% else %}danger{% endif %}">{{ 'actif' if point.actif else 'inactif' }}</span>
+            </div>
+        </div>
+    </a>
+    {% endfor %}
+</div>
+
+<div class="desktop-table">
 {% for point in points %}
-<div class="card">
+<div class="card point-detail-card">
     <div class="flex between">
         <div>
             <h2>{{ point.nom }}</h2>
@@ -101,6 +122,7 @@
     {% endif %}
 </div>
 {% endfor %}
+</div>
 
 {% if not points %}
 <div class="card"><p class="empty">Aucun point de vente.</p></div>

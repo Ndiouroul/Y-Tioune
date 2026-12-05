@@ -12,9 +12,14 @@
             <button class="btn" type="submit">Valider le compte</button>
         </form>
         {% endif %}
-        {% if (client.palier == -1 or client.bloque) and current_user.role == 'admin' %}
+        {% if (client.palier == -1 or client.bloque) and current_user.role in ['dash','super_admin','admin'] %}
         <form method="post" action="{{ url_for('client_rehabiliter', client_id=client.id) }}" class="inline">
             <button class="btn danger" type="submit">Réhabiliter (admin)</button>
+        </form>
+        {% endif %}
+        {% if client.valide and not client.bloque and current_user.role in ['dash','super_admin','admin'] %}
+        <form method="post" action="{{ url_for('client_augmentation', client_id=client.id) }}" class="inline">
+            <button class="btn secondary" type="submit">Augmenter le plafond (+5 000 F)</button>
         </form>
         {% endif %}
     </div>
@@ -22,14 +27,14 @@
 
 <div class="grid grid-3">
     <div class="card kpi">
-        <span class="label">Palier</span>
-        <span class="value">{{ client.palier }}</span>
+        <span class="label">Plafond crédit</span>
+        <span class="value">{{ "{:,}".format(palier_info.plafond_francs or 0).replace(',', ' ') }} F</span>
         <span class="hint">{{ palier_info.libelle }} · plafond {{ "{:,}".format(palier_info.plafond_francs or 0).replace(',', ' ') }} F</span>
     </div>
     <div class="card kpi">
         <span class="label">Prêts consécutifs en règle</span>
         <span class="value">{{ client.compte_rds }} / 3</span>
-        <span class="hint">Une montée de palier tous les 3 prêts soldés à temps</span>
+        <span class="hint">3 remboursements consécutifs complets et ponctuels = éligibilité à +5 000 F (sur demande)</span>
     </div>
     <div class="card kpi">
         <span class="label">Compte</span>
@@ -108,23 +113,42 @@
 <div class="card">
     <h2>Historique des prêts</h2>
     {% if historique %}
-    <div class="table-wrap">
-        <table>
-            <thead><tr><th>#</th><th>Accord</th><th>Montant</th><th>Remboursé</th><th>Statut</th><th></th></tr></thead>
+    <p class="muted" style="margin-bottom:.75rem;">Les 3 derniers prêts sont affichés. Faites défiler pour voir les autres colonnes/lignes, puis cliquez sur un prêt pour voir le détail.</p>
+    <div class="pret-history-scroll">
+        <table class="pret-history-table">
+            <thead><tr><th>#</th><th>Accord</th><th>Échéance</th><th>Montant</th><th>Remboursé</th><th>Statut</th></tr></thead>
             <tbody>
-            {% for pret in historique %}
-            <tr>
+            {% for pret in historique[:3] %}
+            <tr class="pret-history-row" onclick="window.location.href='{{ url_for('pret_detail', pret_id=pret.id) }}'">
                 <td>{{ pret.id }}</td>
                 <td>{{ pret.date_accord }}</td>
+                <td>{{ pret.date_echeance }}</td>
                 <td>{{ "{:,}".format(pret.montant).replace(',', ' ') }} F</td>
                 <td>{{ "{:,}".format(pret.montant_rembourse).replace(',', ' ') }} F</td>
                 <td><span class="badge {% if pret.statut == 'solde' %}ok{% elif pret.statut in ['en_retard','bloque'] %}danger{% else %}warn{% endif %}">{{ pret.statut }}</span></td>
-                <td><a class="btn small secondary" href="{{ url_for('pret_detail', pret_id=pret.id) }}">Détail</a></td>
             </tr>
             {% endfor %}
             </tbody>
         </table>
     </div>
+    {% if historique|length > 3 %}
+    <p class="help mt">{{ historique|length - 3 }} autre(s) prêt(s) non affiché(s) dans cet aperçu.</p>
+    {% endif %}
     {% else %}<p class="empty">Aucun prêt enregistré.</p>{% endif %}
 </div>
+
+<style>
+  .pret-history-scroll{
+    max-height: 220px;
+    overflow: auto;
+    border: 1px solid var(--bordure);
+    border-radius: 12px;
+    background: #fff;
+  }
+  .pret-history-table{width:100%; min-width: 620px; border-collapse:collapse;}
+  .pret-history-table th,.pret-history-table td{padding:.75rem .8rem; border-bottom:1px solid var(--bordure); text-align:left; white-space:nowrap;}
+  .pret-history-table th{position:sticky; top:0; background:#f7fafc; z-index:1;}
+  .pret-history-row{cursor:pointer; transition:background .15s ease;}
+  .pret-history-row:hover{background:#eef6fb;}
+</style>
 {% endblock %}

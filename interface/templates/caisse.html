@@ -2,7 +2,8 @@
 {% block title %}Caisse{% endblock %}
 {% block content %}
 <h1>Gestion de caisse</h1>
-<p class="subtitle">Ouverture, clôture et suivi des sessions de caisse par point (README §11).</p>
+<p class="subtitle">Journal, remise quotidienne et écarts par point de vente (README §11). Une journée n'est valide que si les écarts sont identifiés.</p>
+
 <div class="grid grid-2">
   <div class="card">
     <h2>Ouvrir une caisse</h2>
@@ -11,30 +12,121 @@
       <div class="form-grid">
         <div><label>Point *</label><select name="point_id" required>{% for p in points %}<option value="{{ p.id }}">{{ p.nom }}</option>{% endfor %}</select></div>
         <div><label>Montant d'ouverture (F)</label><input name="ouverture_montant" type="number" min="0" value="0"></div>
+        <div><label>Compte Wave du point</label><input name="compte_wave" placeholder="Wave Business"></div>
+        <div><label>Compte Orange Money</label><input name="compte_orange_money" placeholder="OM Business"></div>
       </div>
       <button class="btn mt" type="submit">Ouvrir</button>
     </form>
-    <h2 class="mt">Clôturer une caisse</h2>
+
+    <h2 class="mt">Mouvement de caisse</h2>
+    <form method="post" action="{{ url_for('caisse_list') }}">
+      <input type="hidden" name="action" value="mouvement">
+      <div class="form-grid">
+        <div><label>Session ouverte *</label>
+          <select name="session_id" required>
+            {% for s in sessions if s.statut == 'ouverte' %}
+            <option value="{{ s.id }}">#{{ s.id }} · {{ s.point.nom if s.point else s.point_id }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><label>Type *</label>
+          <select name="type_mouvement">
+            <option value="vente">Vente</option>
+            <option value="paiement">Paiement reçu</option>
+            <option value="remboursement">Remboursement</option>
+            <option value="depense">Dépense autorisée</option>
+            <option value="ajustement">Ajustement positif</option>
+          </select>
+        </div>
+        <div><label>Moyen</label>
+          <select name="moyen">
+            <option value="especes">Espèces</option>
+            <option value="wave">Wave</option>
+            <option value="orange_money">Orange Money</option>
+          </select>
+        </div>
+        <div><label>Montant (F) *</label><input name="montant" type="number" min="1" required></div>
+        <div><label>Référence</label><input name="reference"></div>
+        <div><label>Motif</label><input name="motif"></div>
+      </div>
+      <button class="btn secondary mt" type="submit">Enregistrer le mouvement</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Clôturer une caisse</h2>
     <form method="post" action="{{ url_for('caisse_list') }}">
       <input type="hidden" name="action" value="cloturer">
       <div class="form-grid">
-        <div><label>Session ID *</label><input name="session_id" type="number" min="1" required></div>
-        <div><label>Montant de clôture (F)</label><input name="cloture_montant" type="number" min="0" value="0"></div>
-        <div class="full"><label>Note</label><input name="note"></div>
+        <div class="full"><label>Session ouverte *</label>
+          <select name="session_id" required>
+            {% for s in sessions if s.statut == 'ouverte' %}
+            <option value="{{ s.id }}">#{{ s.id }} · {{ s.point.nom if s.point else s.point_id }} · attendu {{ "{:,}".format(s.montant_attendu).replace(',', ' ') }} F</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><label>Montant reversé (F)</label><input name="montant_reverse" type="number" min="0" placeholder="Attendu par défaut"></div>
+        <div><label>Montant réellement reçu (F) *</label><input name="cloture_montant" type="number" min="0" required></div>
+        <div class="full"><label>Commentaire (obligatoire si écart)</label><input name="note"></div>
       </div>
       <button class="btn secondary mt" type="submit">Clôturer</button>
     </form>
-  </div>
-  <div class="card">
-    <h2>Sessions de caisse</h2>
-    {% if sessions %}
-    <div class="table-wrap"><table>
-      <thead><tr><th>ID</th><th>Point</th><th>Ouverture</th><th>Clôture</th><th>Statut</th></tr></thead>
-      <tbody>{% for s in sessions %}
-      <tr><td>{{ s.id }}</td><td>{{ s.point.nom if s.point else s.point_id }}</td><td>{{ "{:,}".format(s.ouverture_montant).replace(',', ' ') }} F</td><td>{{ "{:,}".format(s.cloture_montant).replace(',', ' ') }} F</td><td><span class="badge {% if s.statut == 'ouverte' %}warn{% else %}ok{% endif %}">{{ s.statut }}</span></td></tr>
-      {% endfor %}</tbody>
-    </table></div>
-    {% else %}<p class="empty">Aucune session de caisse.</p>{% endif %}
+
+    <h2 class="mt">Confirmer un reversement</h2>
+    <form method="post" action="{{ url_for('caisse_list') }}">
+      <input type="hidden" name="action" value="confirmer">
+      <div class="form-grid">
+        <div class="full"><label>Session clôturée *</label>
+          <select name="session_id" required>
+            {% for s in sessions if s.statut in ['cloturee','ecart'] %}
+            <option value="{{ s.id }}">#{{ s.id }} · {{ s.point.nom if s.point else s.point_id }} · écart {{ "{:,}".format(s.ecart).replace(',', ' ') }} F</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div><label>Montant reçu (F)</label><input name="montant_recu" type="number" min="0" value="0"></div>
+        <div><label>Note</label><input name="note"></div>
+      </div>
+      <button class="btn secondary mt" type="submit">Confirmer la réception</button>
+    </form>
   </div>
 </div>
+
+<div class="card">
+  <h2>Sessions de caisse</h2>
+  {% if sessions %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>ID</th><th>Point</th><th>Ouverture</th><th>Attendu</th><th>Reversé</th><th>Reçu</th><th>Écart</th><th>Statut</th><th></th></tr></thead>
+    <tbody>{% for s in sessions %}
+    <tr>
+      <td>{{ s.id }}</td>
+      <td>{{ s.point.nom if s.point else s.point_id }}</td>
+      <td>{{ "{:,}".format(s.ouverture_montant).replace(',', ' ') }} F</td>
+      <td>{{ "{:,}".format(s.montant_attendu).replace(',', ' ') }} F</td>
+      <td>{{ "{:,}".format(s.montant_reverse).replace(',', ' ') }} F</td>
+      <td>{{ "{:,}".format(s.montant_recu).replace(',', ' ') }} F</td>
+      <td>{% if s.ecart %}<span class="badge {% if s.ecart < 0 %}danger{% else %}warn{% endif %}">{{ "{:,}".format(s.ecart).replace(',', ' ') }} F</span>{% else %}<span class="badge ok">0 F</span>{% endif %}</td>
+      <td><span class="badge {% if s.statut == 'ouverte' %}warn{% elif s.statut == 'ecart' %}danger{% else %}ok{% endif %}">{{ s.statut }}</span></td>
+      <td><a class="btn small secondary" href="{{ url_for('caisse_list', session=s.id) }}">Journal</a></td>
+    </tr>
+    {% endfor %}</tbody>
+  </table></div>
+  {% else %}<p class="empty">Aucune session de caisse.</p>{% endif %}
+</div>
+
+{% if journal %}
+<div class="card">
+  <h2>Journal de caisse #{{ journal.caisse.id }}</h2>
+  <p class="hint">Solde initial : {{ "{:,}".format(journal.caisse.ouverture_montant).replace(',', ' ') }} F · Attendu : {{ "{:,}".format(journal.caisse.montant_attendu).replace(',', ' ') }} F · Écart : {{ "{:,}".format(journal.caisse.ecart).replace(',', ' ') }} F</p>
+  {% if journal.mouvements %}
+  <div class="table-wrap"><table>
+    <thead><tr><th>Date</th><th>Type</th><th>Moyen</th><th>Montant</th><th>Référence</th><th>Motif</th></tr></thead>
+    <tbody>
+    {% for m in journal.mouvements %}
+      <tr><td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') }}</td><td>{{ m.type_mouvement }}</td><td>{{ m.moyen }}</td><td>{{ "{:,}".format(m.montant).replace(',', ' ') }} F</td><td>{{ m.reference or '—' }}</td><td>{{ m.motif or '—' }}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% else %}<p class="empty">Aucun mouvement pour cette session.</p>{% endif %}
+</div>
+{% endif %}
 {% endblock %}

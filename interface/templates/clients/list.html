@@ -11,7 +11,7 @@
   .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
   .modal-close:hover{background:#f4f8fb;}
   @media (max-width:700px){
-    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
+    .modal-panel{top:3vh;left:3vw;right:3vw;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);}
     .modal-overlay.open .modal-panel{transform:translateX(0);}
   }
 </style>
@@ -28,7 +28,7 @@
 
 <div class="card">
     {% if clients %}
-    <div class="table-wrap">
+    <div class="table-wrap desktop-table">
         <table>
             <thead>
                 <tr><th>Client</th><th>Adresse</th><th>Palier</th>
@@ -62,6 +62,30 @@
             {% endfor %}
             </tbody>
         </table>
+    </div>
+
+    <div class="entity-cards">
+        {% for client in clients %}
+        <a class="entity-card" href="{{ url_for('client_detail', client_id=client.id) }}">
+            <div class="entity-media">
+                <span class="entity-badge">Client</span>
+                {% if client.photo_profil %}
+                <img src="{{ url_for('client_photo', client_id=client.id, kind='profil') }}" alt="{{ client.nom_complet }}" onerror="this.style.display='none'">
+                {% endif %}
+                <div class="entity-placeholder">{{ (client.prenom[:1] ~ client.nom[:1])|upper if (client.prenom or client.nom) else 'CL' }}</div>
+            </div>
+            <div class="entity-body">
+                <h3>{{ client.nom_complet }}</h3>
+                <p><strong>Adresse :</strong> {{ client.adresse or '—' }}</p>
+                <p><strong>Téléphone :</strong> {{ client.telephone or '—' }}</p>
+                <p><strong>Plafond :</strong> {% if client.palier == -1 %}Bloqué{% else %}{{ "{:,}".format(client.palier).replace(',', ' ') }} F{% endif %}</p>
+                <div class="entity-meta">
+                    {% if client.valide %}<span class="badge ok">validé</span>{% else %}<span class="badge warn">en attente</span>{% endif %}
+                    {% if actifs[client.id] %}<span class="badge warn">{{ actifs[client.id].montant_restant }} F restants</span>{% endif %}
+                </div>
+            </div>
+        </a>
+        {% endfor %}
     </div>
     {% else %}
     <p class="empty">Aucun client pour le moment.</p>

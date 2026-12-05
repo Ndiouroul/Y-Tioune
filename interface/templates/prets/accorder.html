@@ -60,6 +60,11 @@ est calculé au prix de vente et contrôlé par le palier du client et le plafon
                 <label for="quantite">Quantité *</label>
                 <input id="quantite" name="quantite" type="number" min="1" value="1" required>
             </div>
+            <div>
+                <label for="duree_jours">Durée convenue (jours) *</label>
+                <input id="duree_jours" name="duree_jours" type="number" min="1" max="45" value="15" required>
+                <p class="help">Durée maximale : 45 jours. L'échéance est calculée à partir de cette durée.</p>
+            </div>
         </div>
 
         <p class="mt" id="recap"></p>

@@ -53,9 +53,13 @@ puis vous confirmez le retrait.</p>
                         <td>{{ "{:,}".format(ligne.prix_unitaire).replace(',', ' ') }} F
                             <span class="help">({{ "{:,}".format(ligne.prix_base).replace(',', ' ') }} F / {{ ligne.unite_base }})</span></td>
                         <td>{{ ligne.quantite }}</td>
-                        <td>
-                            <input type="number" min="0" max="{{ ligne.quantite }}" value="0"
-                                   name="qte_{{ point.id }}_{{ ligne.produit.id }}">
+                        <td style="min-width:220px;">
+                            <div class="flex" style="gap:.5rem;align-items:center;flex-wrap:wrap;">
+                                <input type="number" min="0" max="{{ ligne.quantite }}" value="0"
+                                       name="qte_{{ point.id }}_{{ ligne.produit.id }}" style="max-width:90px;">
+                                <button class="btn small secondary" type="submit"
+                                        form="add-cart-{{ point.id }}-{{ ligne.produit.id }}">Ajouter au panier</button>
+                            </div>
                         </td>
                     </tr>
                     {% endfor %}
@@ -68,6 +72,17 @@ puis vous confirmez le retrait.</p>
 
         <button class="btn mt" type="submit">Valider la commande</button>
     </form>
+
+    {% for point in points %}
+      {% set disponibles = lignes|selectattr('point.id', 'equalto', point.id)|list %}
+      {% for ligne in disponibles %}
+      <form id="add-cart-{{ point.id }}-{{ ligne.produit.id }}" method="post" action="{{ url_for('panier_ajouter') }}">
+        <input type="hidden" name="produit_id" value="{{ ligne.produit.id }}">
+        <input type="hidden" name="point_id" value="{{ point.id }}">
+        <input type="hidden" name="quantite" value="1">
+      </form>
+      {% endfor %}
+    {% endfor %}
 </div>
 {% else %}
 <div class="card"><p class="empty">Aucun point de vente accessible.</p></div>

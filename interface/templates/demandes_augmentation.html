@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% block title %}Demandes d'augmentation{% endblock %}
+{% block content %}
+<h1>Demandes d'augmentation de plafond</h1>
+<p class="subtitle">Validez ou refusez les demandes des clients éligibles après
+leurs remboursements ponctuels (README §15).</p>
+
+<div class="card">
+    <div class="flex between">
+        <h2>File de traitement</h2>
+        <a class="btn secondary small" href="{{ url_for('clients_list') }}">Retour aux clients</a>
+    </div>
+    {% if demandes %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr><th>Client</th><th>Ancien plafond</th><th>Plafond demandé</th>
+                    <th>Motif</th><th>Statut</th><th>Demandé le</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+            {% for demande in demandes %}
+                <tr>
+                    <td>
+                        {% if demande.client %}
+                        <a href="{{ url_for('client_detail', client_id=demande.client_id) }}">
+                            {{ demande.client.prenom }} {{ demande.client.nom }}
+                        </a>
+                        {% else %}Client #{{ demande.client_id }}{% endif %}
+                    </td>
+                    <td>{{ "{:,}".format(demande.ancien_plafond).replace(',', ' ') }} F</td>
+                    <td>{{ "{:,}".format(demande.plafond_demande).replace(',', ' ') }} F</td>
+                    <td>{{ demande.motif or '—' }}</td>
+                    <td><span class="badge">{{ demande.statut }}</span></td>
+                    <td>{{ demande.created_at.strftime('%d/%m/%Y') if demande.created_at else '—' }}</td>
+                    <td>
+                        {% if demande.statut == 'en_attente' %}
+                        <div class="inline-actions">
+                            <form class="inline-form" method="post"
+                                  action="{{ url_for('demande_augmentation_traiter', demande_id=demande.id, action='valider') }}">
+                                <button class="btn small" type="submit">Valider</button>
+                            </form>
+                            <form class="inline-form" method="post"
+                                  action="{{ url_for('demande_augmentation_traiter', demande_id=demande.id, action='refuser') }}">
+                                <button class="btn small secondary" type="submit">Refuser</button>
+                            </form>
+                        </div>
+                        {% else %}—{% endif %}
+                    </td>
+                </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucune demande pour le moment.</p>
+    {% endif %}
+</div>
+{% endblock %}

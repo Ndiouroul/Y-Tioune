@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% block title %}Point {{ point.nom }}{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>{{ point.nom }}</h1>
+        <p class="subtitle">{{ point.adresse or 'Adresse non renseignée' }} · Responsable : {{ point.responsable.nom_complet if point.responsable else 'non affecté' }}</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('points_list') }}">Retour aux points</a>
+</div>
+
+<div class="card">
+    <h2>Inventaire du point</h2>
+    {% if inventaire %}
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Produit</th><th>Catégorie</th><th>Quantité</th><th>Valeur</th></tr></thead>
+            <tbody>
+            {% for ligne in inventaire %}
+            <tr>
+                <td>{{ ligne.produit.nom }}</td>
+                <td>{{ ligne.produit.categorie }}</td>
+                <td>{{ ligne.quantite }}</td>
+                <td>{{ "{:,}".format(ligne.valeur).replace(',', ' ') }} F</td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    {% else %}
+    <p class="empty">Aucun produit affecté à ce point.</p>
+    {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block title %}Produit {{ produit.nom }}{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>{{ produit.nom }}</h1>
+        <p class="subtitle">Référence {{ produit.reference_interne or '—' }} · {{ produit.famille or produit.categorie }}</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('produits_list') }}">Retour aux produits</a>
+</div>
+
+<div class="grid grid-3">
+    <div class="card kpi">
+        <span class="label">Prix direct</span>
+        <span class="value">{{ "{:,}".format(produit.prix_vente_direct or produit.prix_vente or 0).replace(',', ' ') }} F</span>
+        <span class="hint">Client direct</span>
+    </div>
+    <div class="card kpi">
+        <span class="label">Prix transformateur</span>
+        <span class="value">{{ "{:,}".format(produit.prix_vente_transformateur or produit.prix_vente or 0).replace(',', ' ') }} F</span>
+        <span class="hint">Revendeur transformateur</span>
+    </div>
+    <div class="card kpi">
+        <span class="label">Prix revendeur</span>
+        <span class="value">{{ "{:,}".format(produit.prix_vente_revendeur or produit.prix_vente or 0).replace(',', ' ') }} F</span>
+        <span class="hint">Revendeur direct</span>
+    </div>
+</div>
+
+<div class="grid grid-2 mt">
+    <div class="card">
+        <h2>Informations</h2>
+        <table>
+            <tr><th>Famille</th><td>{{ produit.famille or '—' }}</td></tr>
+            <tr><th>Catégorie</th><td>{{ produit.categorie or '—' }}</td></tr>
+            <tr><th>Référence interne</th><td>{{ produit.reference_interne or '—' }}</td></tr>
+            <tr><th>Code QR</th><td>{{ produit.code_qr or '—' }}</td></tr>
+            <tr><th>Code-barres</th><td>{{ produit.code_barres or '—' }}</td></tr>
+            <tr><th>Unité d'achat</th><td>{{ produit.unite_achat or produit.unite_base or '—' }}</td></tr>
+            <tr><th>Unité de stock</th><td>{{ produit.unite_stock or produit.unite_base or '—' }}</td></tr>
+            <tr><th>Unité de vente</th><td>{{ produit.unite_vente or produit.unite_base or '—' }}</td></tr>
+            <tr><th>Prix d'achat</th><td>{{ "{:,}".format(produit.prix_achat or 0).replace(',', ' ') }} F</td></tr>
+            <tr><th>Stock global</th><td>{{ produit.stock_global }}</td></tr>
+        </table>
+    </div>
+    <div class="card">
+        <h2>Mouvements de stock</h2>
+        {% if mouvements %}
+        <div class="table-wrap">
+            <table>
+                <thead><tr><th>Date</th><th>Type</th><th>Qté</th><th>Référence</th></tr></thead>
+                <tbody>
+                {% for m in mouvements %}
+                <tr>
+                    <td>{{ m.created_at.strftime('%d/%m/%Y %H:%M') if m.created_at else '—' }}</td>
+                    <td>{{ m.type_mouvement }}</td>
+                    <td>{{ m.quantite }} {{ m.unite }}</td>
+                    <td>{{ m.reference or '—' }}</td>
+                </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="empty">Aucun mouvement enregistré pour ce produit.</p>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -10,21 +10,9 @@
   .modal-head h2{margin:0;font-size:1.25rem;}
   .modal-close{border:1px solid var(--bordure);background:#fff;color:var(--texte);border-radius:10px;width:38px;height:38px;font-size:1.4rem;line-height:1;cursor:pointer;}
   .modal-close:hover{background:#f4f8fb;}
-  .personnel-cards{display:none;}
-  .personnel-card{background:#fff;border:1px solid var(--bordure);border-radius:14px;overflow:hidden;box-shadow:var(--ombre);}
-  .personnel-photo{height:66%;min-height:190px;background:linear-gradient(180deg,#e8f4fb,#d6ecf8);display:flex;align-items:center;justify-content:center;color:#0967a6;font-size:2.4rem;font-weight:700;}
-  .personnel-photo img{width:100%;height:100%;object-fit:cover;display:block;}
-  .personnel-info{padding:1rem;}
-  .personnel-info h3{margin:0 0 .35rem;font-size:1.05rem;}
-  .personnel-info p{margin:.2rem 0;color:var(--muted);font-size:.9rem;}
   @media (max-width:700px){
-    .modal-panel{top:3vh;left:3vw;right:3vw;bottom:3vh;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);padding:1rem;}
+    .modal-panel{top:3vh;left:3vw;right:3vw;width:auto;max-height:94vh;border-radius:16px;transform:translateX(104%);padding:1rem;}
     .modal-overlay.open .modal-panel{transform:translateX(0);}
-    .personnel-table-wrap{display:none;}
-    .personnel-cards{display:grid;grid-template-columns:1fr;gap:1rem;}
-    .personnel-card{display:flex;flex-direction:column;min-height:320px;}
-    .personnel-photo{flex:0 0 66%;min-height:0;}
-    .personnel-info{flex:1;}
   }
 </style>
 
@@ -41,7 +29,7 @@
 <div class="card">
     <h2>Comptes existants</h2>
     {% if personnel %}
-    <div class="table-wrap personnel-table-wrap">
+    <div class="table-wrap personnel-table-wrap desktop-table">
         <table>
             <thead><tr><th>Nom</th><th>Identifiant</th><th>Rôle</th><th>Rattachement</th>
                 <th>Contact</th><th>État</th></tr></thead>
@@ -69,16 +57,19 @@
             </tbody>
         </table>
     </div>
-    <div class="personnel-cards">
+    <div class="entity-cards">
         {% for user in personnel %}
-        <article class="personnel-card">
-            <div class="personnel-photo">
-                <span>{{ (user.prenom[:1] ~ user.nom[:1])|upper if (user.prenom or user.nom) else user.username[:2]|upper }}</span>
+        <a class="entity-card" href="{{ url_for('personnel_detail', user_id=user.id) }}">
+            <div class="entity-media">
+                <span class="entity-badge">Personnel</span>
+                {% if user.photo_profil %}
+                <img src="{{ url_for('personnel_photo', user_id=user.id) }}" alt="{{ user.nom_complet }}" onerror="this.style.display='none'">
+                {% endif %}
+                <div class="entity-placeholder">{{ (user.prenom[:1] ~ user.nom[:1])|upper if (user.prenom or user.nom) else user.username[:2]|upper }}</div>
             </div>
-            <div class="personnel-info">
+            <div class="entity-body">
                 <h3>{{ user.nom_complet }}</h3>
                 <p><strong>Rôle :</strong> {{ role_label(user.role) }}</p>
-                <p><strong>Identifiant :</strong> <code>{{ user.username }}</code></p>
                 <p><strong>Contact :</strong> {{ user.email or '—' }}{% if user.telephone %} · {{ user.telephone }}{% endif %}</p>
                 <p><strong>Rattachement :</strong>
                     {% if user.point %}Point : {{ user.point.nom }}{% endif %}
@@ -87,13 +78,13 @@
                     {% if user.quartier %} / {{ user.quartier.nom }}{% endif %}
                     {% if not user.point and not user.departement and not user.commune and not user.quartier %}—{% endif %}
                 </p>
-                <p>
+                <div class="entity-meta">
                     {% if user.actif %}<span class="badge ok">actif</span>
                     {% elif user.activation_token %}<span class="badge warn">invitation envoyée</span>
                     {% else %}<span class="badge danger">inactif</span>{% endif %}
-                </p>
+                </div>
             </div>
-        </article>
+        </a>
         {% endfor %}
     </div>
     {% else %}<p class="empty">Aucun compte.</p>{% endif %}
@@ -108,7 +99,7 @@
     </div>
     <p class="subtitle">Saisissez l'e-mail et le poste. Un lien d'activation sera envoyé au destinataire.</p>
     <p class="help">Hiérarchie : Dash → Propriétaire → Gérant départemental → Responsable commune → Responsable quartier → Responsable point / Agent de terrain.</p>
-    <form method="post" action="{{ url_for('personnel_list') }}">
+    <form method="post" action="{{ url_for('personnel_list') }}" enctype="multipart/form-data">
         <div class="form-grid">
             <div class="full">
                 <label for="email">E-mail *</label>
@@ -121,6 +112,10 @@
                     <option value="{{ role }}">{{ role_label(role) }}</option>
                     {% endfor %}
                 </select>
+            </div>
+            <div class="full">
+                <label for="photo_profil">Photo de profil</label>
+                <input id="photo_profil" name="photo_profil" type="file" accept="image/*">
             </div>
         </div>
         <div class="flex mt">

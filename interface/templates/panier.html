@@ -1,0 +1,83 @@
+{% extends "base.html" %}
+{% block title %}Panier{% endblock %}
+{% block content %}
+<div class="flex between">
+    <div>
+        <h1>Panier</h1>
+        <p class="subtitle">Vérifiez vos articles avant de valider la commande.</p>
+    </div>
+    <a class="btn secondary" href="{{ url_for('catalogue_public') }}">Continuer les achats</a>
+</div>
+
+<div class="card">
+    {% if cart %}
+    <div class="table-wrap">
+        <table>
+            <thead>
+                <tr>
+                    <th>Produit</th>
+                    <th>Point de vente</th>
+                    <th>Prix</th>
+                    <th>Quantité</th>
+                    <th>Total</th>
+                    <th></th>
+                </tr>
+            </thead>
+            <tbody>
+            {% for item in cart %}
+            <tr>
+                <td>{{ item.nom }}</td>
+                <td>{{ item.point_nom }}</td>
+                <td>{{ "{:,}".format(item.prix).replace(',', ' ') }} F / {{ item.unite }}</td>
+                <td>{{ item.quantite }}</td>
+                <td>{{ "{:,}".format(item.prix * item.quantite).replace(',', ' ') }} F</td>
+                <td>
+                    <form method="post" action="{{ url_for('panier_supprimer', index=loop.index0) }}" class="inline">
+                        <button class="btn small danger" type="submit">Retirer</button>
+                    </form>
+                </td>
+            </tr>
+            {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <div class="flex between mt" style="align-items:flex-end; gap:1rem; flex-wrap:wrap;">
+        <form method="post" action="{{ url_for('panier_vider') }}">
+            <button class="btn secondary" type="submit">Vider le panier</button>
+        </form>
+        <div style="text-align:right;">
+            <p class="muted" style="margin:0;">Total</p>
+            <p style="font-size:1.6rem; font-weight:700; margin:.2rem 0 1rem;">{{ "{:,}".format(total).replace(',', ' ') }} F</p>
+
+            {% if current_user %}
+            <form method="post" action="{{ url_for('panier_commander') }}">
+                {% if current_user.role != 'client' %}
+                <div style="margin-bottom:.75rem; text-align:left;">
+                    <label for="client_id">Client</label>
+                    <select id="client_id" name="client_id" required>
+                        <option value="">Sélectionner un client</option>
+                        {% for client in clients %}
+                        <option value="{{ client.id }}">{{ client.nom_complet }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {% endif %}
+                <div style="margin-bottom:.75rem; text-align:left;">
+                    <label for="note">Note (optionnel)</label>
+                    <input id="note" name="note" placeholder="Instruction de livraison / retrait">
+                </div>
+                <button class="btn" type="submit">Valider la commande</button>
+            </form>
+            {% else %}
+            <p class="help">Connectez-vous pour valider la commande.</p>
+            <a class="btn" href="{{ url_for('login') }}">Se connecter</a>
+            {% endif %}
+        </div>
+    </div>
+    {% else %}
+    <p class="empty">Votre panier est vide.</p>
+    <a class="btn mt" href="{{ url_for('catalogue_public') }}">Voir le catalogue</a>
+    {% endif %}
+</div>
+{% endblock %}

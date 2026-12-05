@@ -7,44 +7,77 @@
         <div class="brand"><span class="logo">Y</span> Activation</div>
         <h1>Finaliser mon compte</h1>
         <p class="muted">
-            Compte <strong>{{ utilisateur.username }}</strong> —
+            Compte pour <strong>{{ utilisateur.email or utilisateur.username }}</strong> —
             {{ role_label(utilisateur.role) }}.
-            Définissez votre mot de passe et complétez vos informations.
+            Complétez vos informations puis choisissez vos identifiants de connexion.
         </p>
-        <form method="post" action="{{ url_for('activation', token=token) }}">
-            <div class="mb">
-                <label for="username">Pseudonyme *</label>
-                <input id="username" name="username" value="{{ utilisateur.username }}" required>
-                <p class="help">Ce pseudonyme sera utilisé pour vous connecter.</p>
-            </div>
+
+        <form method="post" action="{{ url_for('activation', token=token) }}" enctype="multipart/form-data">
+            <h2 style="font-size:1.05rem; margin:1rem 0 .75rem;">1. Informations personnelles</h2>
             <div class="form-grid">
                 <div>
-                    <label for="password">Mot de passe *</label>
-                    <input id="password" name="password" type="password" minlength="6" required>
-                </div>
-                <div>
-                    <label for="confirmation">Confirmation *</label>
-                    <input id="confirmation" name="confirmation" type="password" minlength="6" required>
-                </div>
-                <div>
                     <label for="prenom">Prénom</label>
-                    <input id="prenom" name="prenom" value="{{ utilisateur.prenom }}">
+                    <input id="prenom" name="prenom" value="{{ utilisateur.prenom }}" placeholder="Votre prénom">
                 </div>
                 <div>
                     <label for="nom">Nom</label>
-                    <input id="nom" name="nom" value="{{ utilisateur.nom }}">
+                    <input id="nom" name="nom" value="{{ utilisateur.nom }}" placeholder="Votre nom">
                 </div>
                 <div>
                     <label for="telephone">Téléphone</label>
-                    <input id="telephone" name="telephone" value="{{ utilisateur.telephone }}">
+                    <input id="telephone" name="telephone" value="{{ utilisateur.telephone }}" placeholder="Téléphone">
                 </div>
                 <div>
                     <label for="adresse">Adresse</label>
-                    <input id="adresse" name="adresse" value="{{ utilisateur.adresse }}">
+                    <input id="adresse" name="adresse" value="{{ utilisateur.adresse }}" placeholder="Adresse">
+                </div>
+                <div class="full">
+                    <label for="photo_profil">Photo de profil</label>
+                    <input id="photo_profil" name="photo_profil" type="file" accept="image/*">
                 </div>
             </div>
-            <button class="btn mt" type="submit">Activer mon compte</button>
+
+            <h2 style="font-size:1.05rem; margin:1.5rem 0 .75rem;">2. Identifiants de connexion</h2>
+            <div class="form-grid">
+                <div class="full">
+                    <label for="username">Pseudo *</label>
+                    <input id="username" name="username" value="" required placeholder="Choisissez votre pseudo">
+                    <p class="help">Ce pseudo sera utilisé pour vous connecter.</p>
+                </div>
+                <div>
+                    <label for="password">Mot de passe *</label>
+                    <div style="position:relative;">
+                        <input id="password" name="password" type="password" minlength="6" required placeholder="Mot de passe">
+                        <button type="button" class="pwd-toggle" data-target="password" aria-label="Afficher le mot de passe" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:#0186cc; cursor:pointer; font-size:.85rem; padding:.2rem;">Afficher</button>
+                    </div>
+                </div>
+                <div>
+                    <label for="confirmation">Confirmation du mot de passe *</label>
+                    <div style="position:relative;">
+                        <input id="confirmation" name="confirmation" type="password" minlength="6" required placeholder="Confirmez le mot de passe">
+                        <button type="button" class="pwd-toggle" data-target="confirmation" aria-label="Afficher le mot de passe" style="position:absolute; right:10px; top:50%; transform:translateY(-50%); border:none; background:transparent; color:#0186cc; cursor:pointer; font-size:.85rem; padding:.2rem;">Afficher</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex mt">
+                <button class="btn" type="submit">Activer mon compte</button>
+            </div>
         </form>
+
+        <script>
+        (function(){
+          document.querySelectorAll('.pwd-toggle').forEach(function(btn){
+            btn.addEventListener('click', function(){
+              var input = document.getElementById(btn.getAttribute('data-target'));
+              if(!input) return;
+              var show = input.type === 'password';
+              input.type = show ? 'text' : 'password';
+              btn.textContent = show ? 'Masquer' : 'Afficher';
+            });
+          });
+        })();
+        </script>
         {% else %}
         <h1>Lien invalide</h1>
         <p class="muted">Ce lien d'activation est invalide ou a expiré. Contactez

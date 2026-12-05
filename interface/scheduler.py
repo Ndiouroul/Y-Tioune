@@ -1,11 +1,13 @@
-"""Traitement planifié des retards (README §6.9).
+"""Mise à jour planifiée de l'état du système (prêts, retards, paliers).
 
-Ce module peut tourner comme service autonome :
+Ce module tourne comme service autonome (conteneur scheduler/processing métier) :
 
     python -m interface.scheduler
 
-Il parcourt régulièrement les prêts impayés et applique les règles du domaine
-(rétrogradation hebdomadaire, blocage au palier -1).
+Il parcourt régulièrement les prêts/comptes concernés et applique les règles :
+- rétrogradation hebdomadaire / blocage (délais)
+- mise à jour du statut des prêts
+- synchronisation de l'état des comptes clients (palier, blocage, compteur RDS)
 """
 
 from __future__ import annotations
@@ -14,7 +16,7 @@ import logging
 import os
 import time
 
-from .application.services import traiter_retards
+from .application.services import mettre_a_jour_etat_systeme, traiter_outbox
 from .infra.db import SessionLocal, init_db
 
 logging.basicConfig(
@@ -27,10 +29,17 @@ logger = logging.getLogger("y-tioune.scheduler")
 def executer_une_fois() -> dict:
     session = SessionLocal()
     try:
-        bilan = traiter_retards(session)
+        bilan = mettre_a_jour_etat_systeme(session)
+        publies = traiter_outbox(session)
+        bilan["outbox"] = publies
         logger.info(
-            "Retards : %s prêt(s) examiné(s), %s rétrogradation(s), %s blocage(s)",
-            bilan["traites"], bilan["retrogrades"], bilan["bloques"],
+            "Mise à jour système : %s prêt(s) examiné(s), %s rétrogradation(s), %s blocage(s)",
+            bilan.get("traites", 0), bilan.get("retrogrades", 0), bilan.get("bloques", 0),
+        )
+        logger.info(
+            "Outbox : %s publié(s), %s échec(s), %s restant(s)",
+            publies.get("publies", 0), publies.get("echecs", 0),
+            publies.get("restants", 0),
         )
         return bilan
     finally:
@@ -40,12 +49,12 @@ def executer_une_fois() -> dict:
 def main() -> None:
     init_db()
     intervalle = int(os.getenv("RETARDS_INTERVAL_SECONDS", "86400"))
-    logger.info("Démarrage du traitement des retards (intervalle %ss)", intervalle)
+    logger.info("Démarrage de la mise à jour planifiée du système (intervalle %ss)", intervalle)
     while True:
         try:
             executer_une_fois()
         except Exception:  # pragma: no cover - on ne tue pas le service
-            logger.exception("Échec du traitement des retards")
+            logger.exception("Échec de la mise à jour planifiée du système")
         time.sleep(intervalle)
 
 
