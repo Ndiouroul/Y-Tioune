@@ -16,6 +16,7 @@ DEFAULT_UNITS = [
     ("l", "litre", "volume"), ("ml", "millilitre", "volume"),
     ("piece", "pièce", "count"), ("sachet", "sachet", "count"), ("bouteille", "bouteille", "count"),
     ("bidon", "bidon", "count"), ("sac", "sac", "count"), ("carton", "carton", "count"), ("paquet", "paquet", "count"),
+    ("pot", "pot", "count"),
 ]
 PRICE_FIELDS = {"direct": "direct_price", "transformer": "transformer_price", "reseller": "reseller_price"}
 CATALOG_ROLES = ("owner", "department_manager")
@@ -74,11 +75,13 @@ def create_product(actor, form, image=None):
     name = (form.get("name") or "").strip()[:160]
     if len(name) < 2:
         raise DomainError("Nom commercial invalide.")
-    stock_unit = _unit(form.get("stock_unit"))
-    sale_unit = _unit(form.get("sale_unit") or stock_unit.code)
+    # L'unité de stock n'est plus saisie à la création : elle suit l'unité de vente
+    # (la gestion de stock détaillée se fait à la facturation/réception).
+    sale_unit = _unit(form.get("sale_unit") or form.get("stock_unit") or "piece")
+    stock_unit = _unit(form.get("stock_unit") or sale_unit.code)
     factor = qty(form.get("sale_factor") or 1, "Facteur de vente")
     if sale_unit.code == stock_unit.code and factor != 1:
-        raise DomainError("Unité de vente identique à l'unité de stock : le facteur doit valoir 1.")
+        factor = Decimal("1")
     barcode = (form.get("barcode") or "").strip() or None
     if barcode and Session.scalar(select(Product.id).where(Product.barcode == barcode)):
         raise Conflict("Ce code-barres est déjà attribué.")
@@ -95,7 +98,7 @@ def create_product(actor, form, image=None):
             raise DomainError("Les prix doivent être positifs.")
     Session.add(product)
     Session.flush()
-    if image:
+    if image and getattr(image, "filename", ""):
         product.image = storage.save_upload(image, f"products/{product.id}") or ""
     for cat, field in PRICE_FIELDS.items():
         Session.add(PriceHistory(product_id=product.id, category=cat, old_price=0, new_price=getattr(product, field),

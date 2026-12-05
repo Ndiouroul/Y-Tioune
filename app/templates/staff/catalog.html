@@ -8,19 +8,29 @@
     <div class="grid g3"><div class="field"><label>Nom commercial</label><input name="name" required placeholder="Riz brisé sac 25 kg"></div>
     <div class="field"><label>Famille</label><select name="family_id"><option value="">—</option>{% for fm in families %}<option value="{{ fm.id }}">{{ fm.name }}</option>{% endfor %}</select></div>
     <div class="field"><label>Code-barres</label><input name="barcode"></div>
-    <div class="field"><label>Unité de stock</label><select name="stock_unit">{% for u in units %}<option value="{{ u.code }}">{{ u.label }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Unité de vente</label><select name="sale_unit">{% for u in units %}<option value="{{ u.code }}">{{ u.label }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Unités de stock par unité de vente</label><input name="sale_factor" value="1" inputmode="decimal"></div>
+    <div class="field"><label>Unité de vente</label><select name="sale_unit" required>
+      <option value="kg">kg</option>
+      <option value="g">g</option>
+      <option value="l">litre</option>
+      <option value="sachet">sachet</option>
+      <option value="pot">pot</option>
+      <option value="paquet">paquet</option>
+      <option value="carton">carton</option>
+      <option value="piece">pièce</option>
+      <option value="bouteille">bouteille</option>
+      <option value="bidon">bidon</option>
+      <option value="sac">sac</option>
+    </select></div>
     <div class="field"><label>Prix client direct</label><input name="direct_price" inputmode="decimal" required></div>
     <div class="field"><label>Prix transformateur</label><input name="transformer_price" inputmode="decimal" required></div>
     <div class="field"><label>Prix revendeur direct</label><input name="reseller_price" inputmode="decimal" required></div></div>
     <div class="field"><label>Description</label><textarea name="description" rows="2"></textarea></div>
-    <div class="field"><label>Photo</label><input type="file" name="image" accept="image/*"></div>
+    <div class="field"><label>Photo du produit</label><input type="file" name="image" accept="image/*"></div>
     <button class="btn" type="submit">Créer la référence</button></form>
   <form class="row" method="post" style="gap:.4rem;margin-top:1rem">{{ csrf() }}<input type="hidden" name="action" value="family"><input name="name" placeholder="Nouvelle famille (ex. Riz)" required><input name="category" placeholder="Catégorie"><button class="btn btn-outline btn-sm">Ajouter la famille</button></form>
 </div></details>{% endif %}
-<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Unités</th><th class="right">Direct</th><th class="right">Transfo.</th><th class="right">Revendeur</th><th class="right">Coût moyen</th><th></th></tr></thead><tbody>
-  {% for p in products %}<tr><td><a href="{{ url_for('staff.product_detail', product_id=p.id) }}">{{ p.name }}</a><div class="muted small">{{ p.sku }}{% if not p.available %} · indisponible{% endif %}</div></td><td class="small">{{ p.stock_unit }} / vente {{ p.sale_unit }}</td>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Référence</th><th>Unité</th><th class="right">Direct</th><th class="right">Transfo.</th><th class="right">Revendeur</th><th class="right">Coût moyen</th><th></th></tr></thead><tbody>
+  {% for p in products %}<tr><td style="display:flex;gap:.6rem;align-items:center">{% if p.image %}<img src="{{ url_for('public.media', key=p.image) if not p.image.startswith('http') and not p.image.startswith('/media/') else p.image }}" alt="" style="width:34px;height:34px;object-fit:cover;border-radius:6px">{% endif %}<div><a href="{{ url_for('staff.product_detail', product_id=p.id) }}">{{ p.name }}</a><div class="muted small">{{ p.sku }}{% if not p.available %} · indisponible{% endif %}</div></div></td><td class="small">{{ p.sale_unit }}</td>
     <td class="right">{{ p.direct_price | fcfa }}</td><td class="right">{{ p.transformer_price | fcfa }}</td><td class="right">{{ p.reseller_price | fcfa }}</td><td class="right">{{ p.avg_cost | fcfa }}</td><td><a href="{{ url_for('staff.product_label', product_id=p.id) }}" title="Étiquette QR"><i class="fa-solid fa-qrcode"></i></a></td></tr>
   {% else %}<tr><td colspan="7" class="muted">Aucun produit.</td></tr>{% endfor %}</tbody></table></div></div>
 {% endblock %}

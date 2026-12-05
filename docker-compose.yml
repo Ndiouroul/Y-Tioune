@@ -13,7 +13,7 @@ x-app-env: &app-env
   STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
   SEAWEED_ENDPOINT: ${SEAWEED_ENDPOINT:-http://seaweedfs:8333}
   SEAWEED_BUCKET: ${SEAWEED_BUCKET:-ytioune-files}
-  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5007}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5003}
   SEED_DEMO: ${SEED_DEMO:-false}
   TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
   FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
@@ -37,7 +37,7 @@ x-hardening: &hardening
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: timescale/timescaledb:latest-pg16
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-ytioune}
       POSTGRES_USER: ${POSTGRES_USER:-ytioune}
@@ -123,7 +123,7 @@ services:
     env_file: [.env]
     environment: *app-env
     # Interface locale uniquement : exposer via un reverse proxy HTTPS.
-    ports: ["127.0.0.1:${APP_PORT:-5007}:8000"]
+    ports: ["127.0.0.1:${APP_PORT:-5003}:8000"]
     volumes: [ytioune_storage:/app/storage]
     networks: [backend, frontend]
     depends_on:

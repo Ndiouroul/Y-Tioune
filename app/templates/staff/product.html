@@ -10,8 +10,9 @@
       <div class="grid g2"><div class="field"><label>Famille</label><select name="family_id" {{ 'disabled' if not can_edit }}><option value="">—</option>{% for fm in families %}<option value="{{ fm.id }}" {{ 'selected' if fm.id == p.family_id }}>{{ fm.name }}</option>{% endfor %}</select></div>
       <div class="field"><label>Code-barres</label><input name="barcode" value="{{ p.barcode or '' }}" {{ 'disabled' if not can_edit }}></div></div>
       <div class="field"><label>Description</label><textarea name="description" rows="3" {{ 'disabled' if not can_edit }}>{{ p.description }}</textarea></div>
-      <p class="small muted">Unité de stock : {{ p.stock_unit }} · unité de vente : {{ p.sale_unit }} (× {{ p.sale_factor | qty }}) · coût moyen pondéré : {{ p.avg_cost | fcfa }} / {{ p.stock_unit }}</p>
-      {% if can_edit %}<label class="check"><input type="checkbox" name="available" value="1" {{ 'checked' if p.available }}> Disponible à la commande</label><div class="field"><label>Photo</label><input type="file" name="image" accept="image/*"></div><button class="btn">Enregistrer</button>{% endif %}
+      <p class="small muted">Unité de vente : {{ p.sale_unit }} · coût moyen pondéré : {{ p.avg_cost | fcfa }} / {{ p.sale_unit }}</p>
+      {% if p.image %}<div style="margin:.5rem 0"><img src="{{ url_for('public.media', key=p.image) if not p.image.startswith('http') and not p.image.startswith('/media/') else p.image }}" alt="Photo {{ p.name }}" style="max-width:180px;border-radius:8px"></div>{% endif %}
+      {% if can_edit %}<label class="check"><input type="checkbox" name="available" value="1" {{ 'checked' if p.available }}> Disponible à la commande</label><div class="field"><label>Photo du produit</label><input type="file" name="image" accept="image/*"></div><button class="btn">Enregistrer</button>{% endif %}
     </form></div></div>
   <div class="card"><div class="card-body"><h3>Prix</h3>
     <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="prices">

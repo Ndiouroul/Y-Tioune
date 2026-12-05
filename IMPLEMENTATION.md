@@ -8,7 +8,7 @@ indépendant), charte bleue Cons. Sauvegarde de l'ancien code : `../Y-Tioune_bac
 ```bash
 cp .env.example .env      # remplir tous les secrets (voir commentaires)
 docker compose up -d --build
-# application : http://127.0.0.1:${APP_PORT:-5007}  (à placer derrière un reverse proxy HTTPS)
+# application : http://127.0.0.1:${APP_PORT:-5003}  (à placer derrière un reverse proxy HTTPS)
 ```
 
 Le conteneur `bootstrap` s'exécute une fois : schéma opérationnel, compte de direction, rôle PostgreSQL
