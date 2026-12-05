@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block title %}Étiquette {{ p.sku }}{% endblock %}
+{% block body %}
+<main style="padding:2rem;display:flex;justify-content:center">
+  <div style="border:2px dashed var(--line);padding:1.5rem;border-radius:12px;text-align:center;width:280px">
+    <img src="{{ url_for('public.product_qr', qr_token=p.qr_token) }}" alt="QR {{ p.sku }}" style="width:200px;height:200px">
+    <h2 style="margin:.5rem 0 .2rem;font-size:1.1rem">{{ p.name }}</h2>
+    <div class="mono">{{ p.sku }}</div><div style="font-weight:800;font-size:1.2rem;margin-top:.3rem">{{ p.direct_price | fcfa }}</div>
+    <button class="btn btn-sm" type="button" data-print style="margin-top:1rem"><i class="fa-solid fa-print"></i> Imprimer</button>
+  </div>
+</main>
+{% endblock %}

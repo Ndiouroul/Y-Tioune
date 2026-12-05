@@ -1,0 +1,12 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Inventaire {{ count.number }}{% endblock %}
+{% block main %}
+{% call page_head('Inventaire ' ~ count.number, count.location.name ~ ' · responsable ' ~ count.responsible.display_name, url_for('staff.location_detail', location_id=count.location_id)) %}{{ badge(count.status) }}{% endcall %}
+<form method="post" class="card">{{ csrf() }}<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Théorique (ouverture)</th><th class="right">Compté</th><th class="right">Écart</th><th>Justification</th></tr></thead><tbody>
+  {% for l in count.lines %}<tr><td>{{ l.product.name }}</td><td class="right">{{ l.theoretical | qty }}</td>
+    <td class="right">{% if count.status == 'open' %}<input name="counted_{{ l.id }}" value="{{ (l.counted | qty) if l.counted is not none else '' }}" style="max-width:100px">{% else %}{{ l.counted | qty }}{% endif %}</td>
+    <td class="right">{{ (l.difference | qty) if l.difference is not none else '—' }}</td><td>{% if count.status == 'open' %}<input name="reason_{{ l.id }}" value="{{ l.reason }}">{% else %}{{ l.reason }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if count.status == 'open' %}<div class="card-foot row"><button class="btn btn-outline" name="action" value="save">Enregistrer le comptage</button><button class="btn btn-success" name="action" value="validate" data-confirm="Valider l'inventaire ? Les écarts seront régularisés par des mouvements.">Valider</button></div>{% endif %}</form>
+{% endblock %}

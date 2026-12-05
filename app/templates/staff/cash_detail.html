@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Remise de caisse{% endblock %}
+{% block main %}
+{% call page_head('Remise du ' ~ cs.day.strftime('%d/%m/%Y'), cs.point.name, url_for('staff.cash_list')) %}{{ badge(cs.status) }}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Moyen</th><th class="right">Attendu</th><th class="right">Déclaré reversé</th><th class="right">Reçu</th></tr></thead><tbody>
+  {% for m in methods %}<tr><td>{{ labels[m] }}</td><td class="right">{{ cs.expected.get(m, 0) | fcfa }}</td><td class="right">{{ cs.declared.get(m, 0) | fcfa }}</td><td class="right">{{ (cs.received.get(m) | fcfa) if cs.received.get(m) is not none else '—' }}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th colspan="3" class="right">Écart (attendu − reçu)</th><th class="right">{{ cs.discrepancy | fcfa }}</th></tr></tfoot></table></div>
+<div class="card-foot small">Remis par {{ cs.submitted_by.display_name if cs.submitted_by else '—' }} {{ cs.submitted_at | dt }} · Reçu par {{ cs.closed_by.display_name if cs.closed_by else '—' }} {{ cs.closed_at | dt }}{% if cs.comment %}<div style="margin-top:.4rem">{{ cs.comment | nl2br }}</div>{% endif %}</div></div>
+{% if cs.status == 'submitted' and has_any('owner','department_manager','commune_manager','quartier_manager') %}<div class="card" style="margin-top:1.2rem"><div class="card-body"><h3>Confirmer la réception</h3>
+  <form method="post" class="form">{{ csrf() }}<div class="grid g3">{% for m in methods %}<div class="field"><label>Reçu — {{ labels[m] }}</label><input name="received_{{ m }}" value="{{ cs.declared.get(m, 0) }}" inputmode="decimal"></div>{% endfor %}</div><div class="field"><label>Commentaire</label><input name="comment"></div><button class="btn">Confirmer</button></form></div></div>{% endif %}
+{% if cs.status == 'discrepancy' and has_any('owner','accountant','department_manager','commune_manager') %}<div class="card" style="margin-top:1.2rem"><div class="card-body"><h3>Justifier l'écart</h3>
+  <form method="post" class="form">{{ csrf() }}<input type="hidden" name="action" value="justify"><textarea name="explanation" rows="3" required></textarea><button class="btn">Clôturer avec justification</button></form></div></div>{% endif %}
+{% endblock %}

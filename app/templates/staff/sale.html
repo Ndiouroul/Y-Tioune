@@ -1,0 +1,23 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Vente {{ sale.number }}{% endblock %}
+{% block main %}
+{% call page_head('Vente ' ~ sale.number, (sale.point.name if sale.point else '') ~ ' · ' ~ (sale.created_at | dt), url_for('staff.sales_list')) %}{{ badge(sale.status) }} {{ badge(sale.payment_status) }}{% endcall %}
+<div class="grid g2">
+  <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Qté</th><th class="right">Prix</th><th class="right">Montant</th></tr></thead><tbody>
+    {% for l in sale.lines %}<tr><td>{{ l.name }}</td><td class="right">{{ l.quantity | qty }}</td><td class="right">{{ l.unit_price | fcfa }}</td><td class="right">{{ l.line_total | fcfa }}</td></tr>{% endfor %}</tbody>
+    <tfoot>{% if sale.discount %}<tr><td colspan="3" class="right">Réduction</td><td class="right">− {{ sale.discount | fcfa }}</td></tr>{% endif %}<tr><th colspan="3" class="right">Total</th><th class="right">{{ sale.total | fcfa }}</th></tr><tr><td colspan="3" class="right muted">Payé (confirmé)</td><td class="right">{{ sale.amount_paid | fcfa }}</td></tr></tfoot></table></div></div>
+  <div class="stack">
+    {% if sale.invoice %}<div class="card"><div class="card-body"><h3>Facture {{ sale.invoice.number }} {{ badge(sale.invoice.status) }}</h3>
+      <p class="small"><a href="{{ invoice_url }}" target="_blank">Ouvrir la facture</a></p>
+      <form method="post" class="row" style="gap:.3rem">{{ csrf() }}<input type="hidden" name="action" value="email"><input name="email" type="email" placeholder="Email du client" value="{{ sale.customer.email if sale.customer }}"><button class="btn btn-sm btn-outline"><i class="fa-regular fa-envelope"></i> Email</button></form>
+      <form method="post" class="row" style="gap:.3rem;margin-top:.4rem">{{ csrf() }}<input type="hidden" name="action" value="whatsapp"><input name="phone" placeholder="Numéro WhatsApp" value="{{ sale.customer_phone }}"><button class="btn btn-sm btn-outline"><i class="fa-brands fa-whatsapp"></i> WhatsApp</button></form>
+      <ul class="small" style="margin-top:.6rem">{% for e in sale.invoice.events %}<li>{{ e.created_at | dt }} — {{ e.kind }} {{ e.detail }}</li>{% endfor %}</ul></div></div>{% endif %}
+    {% if sale.status == 'completed' and remaining > 0 %}<div class="card"><div class="card-body"><h3>Encaisser ({{ remaining | fcfa }})</h3>
+      <form method="post" class="form" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="pay"><div class="grid g2"><div class="field"><label>Moyen</label><select name="method">{% for k, v in methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div><div class="field"><label>Montant</label><input name="amount" value="{{ remaining }}"></div>
+      <div class="field"><label>Réf. transaction</label><input name="transaction_ref"></div><div class="field"><label>Preuve</label><input type="file" name="proof"></div></div><button class="btn">Enregistrer</button></form></div></div>{% endif %}
+    <div class="card"><div class="card-body"><h3>Paiements</h3><ul class="small">{% for p in payments %}<li>{{ p.reference }} — {{ methods.get(p.method, p.method) }} {{ p.amount | fcfa }} {{ badge(p.status) }}{% if p.refunded_amount %} (remboursé {{ p.refunded_amount | fcfa }}){% endif %}</li>{% else %}<li class="muted">Aucun.</li>{% endfor %}</ul></div></div>
+    {% if can_cancel and sale.status == 'completed' and sale.channel == 'point' %}<div class="card"><div class="card-body"><form method="post" class="row" style="gap:.3rem" data-confirm="Annuler la vente ? Le stock sera réintégré et les paiements remboursés.">{{ csrf() }}<input type="hidden" name="action" value="cancel"><input name="reason" placeholder="Motif" required class="grow"><button class="btn btn-sm btn-danger">Annuler la vente</button></form></div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

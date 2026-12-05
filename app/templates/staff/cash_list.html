@@ -1,0 +1,10 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Caisse{% endblock %}
+{% block main %}
+{% call page_head('Remises de caisse quotidiennes') %}{% endcall %}
+{% if points %}<div class="card" style="margin-bottom:1.2rem"><div class="card-body row">{% for p in points %}<a class="btn btn-outline btn-sm" href="{{ url_for('staff.cash_day', point_id=p.id) }}">{{ p.name }} — journée du {{ today.strftime('%d/%m') }}</a>{% endfor %}</div></div>{% endif %}
+<div class="card">{% if sessions %}<div class="table-wrap"><table class="table"><thead><tr><th>Jour</th><th>Point</th><th>Remis par</th><th>Reçu par</th><th class="right">Écart</th><th>État</th></tr></thead><tbody>
+  {% for s in sessions %}<tr><td><a href="{{ url_for('staff.cash_detail', session_id=s.id) }}">{{ s.day.strftime('%d/%m/%Y') }}</a></td><td>{{ s.point.name }}</td><td>{{ s.submitted_by.display_name if s.submitted_by }}</td><td>{{ s.closed_by.display_name if s.closed_by }}</td><td class="right">{{ s.discrepancy | fcfa }}</td><td>{{ badge(s.status) }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-vault', 'Aucune journée de caisse.') }}{% endif %}</div>
+{% endblock %}

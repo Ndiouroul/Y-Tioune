@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block body %}
+{% set ep = request.endpoint or '' %}
+{% macro nav(endpoint, icon, label, match=None) -%}
+  {%- set ep = request.endpoint or '' -%}
+  <a href="{{ url_for(endpoint) }}" class="{{ 'active' if ep == endpoint or (match and ep.startswith(match)) }}"><i class="fa-solid {{ icon }}"></i>{{ label }}</a>
+{%- endmacro %}
+<div class="dash">
+  <aside class="sidebar" aria-label="Navigation de l'espace">
+    <div class="side-shop" style="--c:#1d5bd6"><span class="sw">{{ current_user.display_name | initials }}</span>
+      <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ current_user.display_name }}</strong>
+      <small class="muted">{% for r in user_roles %}{{ ROLES[r] }}{{ ', ' if not loop.last }}{% else %}{{ {'direct':'Client','transformer':'Transformateur','reseller':'Revendeur'}[current_user.commercial_category] }}{% endfor %}</small></span></div>
+    {% if current_user.state == 'active' %}
+    <nav class="side-nav">
+      <div class="side-title">Mon compte</div>
+      {{ nav('account.home', 'fa-house', 'Accueil') }}
+      {{ nav('account.catalog_page', 'fa-store', 'Produits') }}
+      {{ nav('account.cart', 'fa-basket-shopping', 'Panier') }}
+      {{ nav('account.orders_list', 'fa-bag-shopping', 'Mes commandes', 'account.order') }}
+      {{ nav('account.purchases', 'fa-receipt', 'Mes achats') }}
+      {% if current_user.commercial_category == 'direct' %}{{ nav('account.credit_page', 'fa-hand-holding-dollar', 'Mon crédit') }}{% endif %}
+      {{ nav('account.gpu_page', 'fa-microchip', 'Allocation GPU') }}
+      {% if is_merchant %}
+      <div class="side-title">Mon commerce</div>
+      {{ nav('merchant.home', 'fa-shop', 'Espace commerçant') }}
+      {{ nav('merchant.devices', 'fa-laptop', 'Gestion locale') }}
+      {% endif %}
+      {% if is_staff %}
+      <div class="side-title">Gestion</div>
+      {{ nav('staff.home', 'fa-gauge-high', 'Tableau de bord') }}
+      {% if has_any('owner', 'department_manager', 'commune_manager', 'quartier_manager') %}{{ nav('staff.organization_page', 'fa-sitemap', 'Organisation', 'staff.point') }}{% endif %}
+      {% if has_any('owner', 'department_manager', 'commune_manager', 'quartier_manager', 'field_agent') %}{{ nav('staff.actors', 'fa-users', 'Acteurs', 'staff.actor') }}{% endif %}
+      {{ nav('staff.catalog_page', 'fa-boxes-stacked', 'Catalogue', 'staff.product') }}
+      {{ nav('staff.stocks', 'fa-warehouse', 'Stocks', 'staff.location') }}
+      {% if has_any('owner', 'department_manager', 'accountant') %}
+        {{ nav('staff.purchases', 'fa-truck-ramp-box', 'Achats', 'staff.purchase') }}
+        {{ nav('staff.advances', 'fa-money-bill-transfer', 'Avances') }}
+      {% endif %}
+      {% if has_any('owner', 'department_manager', 'commune_manager', 'quartier_manager', 'point_manager') %}
+        {{ nav('staff.orders_list', 'fa-clipboard-list', 'Commandes', 'staff.order') }}
+        {{ nav('staff.sales_list', 'fa-cash-register', 'Ventes', 'staff.sale') }}
+      {% endif %}
+      {% if has_any('owner', 'department_manager', 'commune_manager', 'quartier_manager', 'point_manager', 'accountant') %}
+        {{ nav('staff.payments_list', 'fa-mobile-screen', 'Paiements') }}
+        {{ nav('staff.cash_list', 'fa-vault', 'Caisse', 'staff.cash') }}
+        {{ nav('staff.expenses', 'fa-file-invoice-dollar', 'Dépenses') }}
+        {{ nav('staff.merchants_list', 'fa-handshake', 'Commerçants', 'staff.merchant') }}
+        {{ nav('staff.credit_page', 'fa-hand-holding-dollar', 'Crédit client') }}
+      {% endif %}
+      {% if has_any('owner', 'accountant', 'department_manager', 'commune_manager', 'quartier_manager') %}
+        {{ nav('staff.accounting', 'fa-book', 'Comptabilité', 'staff.journal') }}
+        {{ nav('staff.controls', 'fa-shield-halved', 'Contrôles') }}
+      {% endif %}
+      {% if has_any('owner', 'quartier_manager', 'point_manager') %}{{ nav('staff.devices', 'fa-laptop', 'Gestion locale') }}{% endif %}
+      {% if has_any('owner', 'accountant') %}
+        {{ nav('staff.gpu_withdrawals', 'fa-microchip', 'Retraits GPU') }}
+        {{ nav('staff.audit_log', 'fa-list-check', 'Journal d\'audit') }}
+      {% endif %}
+      {% endif %}
+    </nav>
+    {% endif %}
+    <nav class="side-nav">
+      <div class="side-title">Compte</div>
+      {{ nav('account.profile', 'fa-id-card', 'Profil & sécurité') }}
+      <a href="{{ url_for('account.notifications') }}" class="{{ 'active' if ep == 'account.notifications' }}"><i class="fa-regular fa-bell"></i>Notifications{% if unread_notifications %} <span class="badge red" style="margin-left:auto">{{ unread_notifications }}</span>{% endif %}</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <button class="btn btn-outline btn-sm dash-toggle" id="dash-toggle" type="button" style="margin-bottom:1rem"><i class="fa-solid fa-bars"></i> Menu</button>
+    {% block main %}{% endblock %}
+  </main>
+</div>
+{% endblock %}

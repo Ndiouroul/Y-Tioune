@@ -1,0 +1,15 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Mon crédit{% endblock %}
+{% block main %}
+{% call page_head('Mon crédit', 'Plafond progressif de 5 000 à ' ~ (maximum | fcfa) ~ ', prêts de 45 jours maximum.') %}{% endcall %}
+{% if not acc %}{{ empty('fa-hand-holding-dollar', 'Votre compte de crédit sera ouvert lors de votre premier achat à crédit au point (plafond initial 5 000 FCFA).') }}{% else %}
+<div class="grid g4">{{ stat('Plafond', acc.limit | fcfa, 'fa-gauge') }}{{ stat('Disponible', available | fcfa, 'fa-wallet') }}{{ stat('Dette restante', outstanding | fcfa, 'fa-file-invoice') }}{{ stat('État', statuses[acc.status], 'fa-circle-info', 'Série : ' ~ acc.on_time_streak ~ '/3 remboursements à temps') }}</div>
+{% if acc.status == 'ok' and acc.on_time_streak >= 3 and acc.limit < maximum %}<form method="post" style="margin-top:1rem">{{ csrf() }}<input type="hidden" name="action" value="increase"><button class="btn" type="submit">Demander une augmentation de 5 000 FCFA</button></form>{% endif %}
+{% if acc.status == 'late' %}<div class="notice warn" style="margin-top:1rem">Crédit en retard : chaque période de 15 jours après l'échéance réduit votre plafond de 5 000 FCFA. Un remboursement intégral régularise votre situation.</div>{% endif %}
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Prêts</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Octroi</th><th>Échéance</th><th class="right">Montant</th><th class="right">Remboursé</th><th>État</th></tr></thead><tbody>
+  {% for l in loans %}<tr><td>{{ l.number }}</td><td>{{ l.granted_at | dt }}</td><td>{{ l.due_at | dt }}</td><td class="right">{{ l.amount | fcfa }}</td><td class="right">{{ l.repaid_amount | fcfa }}</td><td>{{ badge(l.status) }}</td></tr>{% else %}<tr><td colspan="6" class="muted">Aucun prêt.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if history %}<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Historique du plafond</h3></div><ul class="card-body small">{% for h in history %}<li>{{ h.created_at | dt }} : {{ h.old_limit | fcfa }} → {{ h.new_limit | fcfa }} — {{ h.reason }}</li>{% endfor %}</ul></div>{% endif %}
+{% endif %}
+{% endblock %}

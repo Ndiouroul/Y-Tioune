@@ -1,0 +1,23 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Vente — {{ point.name }}{% endblock %}
+{% block main %}
+{% call page_head('Vente au point', point.name ~ ' — uniquement sur le stock réellement présent au point') %}<a class="btn btn-outline" href="{{ url_for('staff.scan') }}"><i class="fa-solid fa-qrcode"></i> Scanner</a>{% endcall %}
+{% if balances %}
+<form method="post" class="card" enctype="multipart/form-data">{{ csrf() }}{{ idem() }}<div class="card-body">
+  <div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Disponible</th><th class="right">Prix direct</th><th>Quantité vendue</th></tr></thead><tbody>
+    {% for b in balances %}<tr><td>{{ b.product.name }}<div class="muted small">{{ b.product.sku }}</div><input type="hidden" name="items_product" value="{{ b.product_id }}"></td><td class="right">{{ b.available | qty }} {{ b.product.stock_unit }}</td><td class="right">{{ b.product.direct_price | fcfa }} / {{ b.product.sale_unit }}</td>
+      <td><input name="items_quantity" inputmode="decimal" placeholder="0" style="max-width:100px"></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="grid g3" style="margin-top:1rem">
+    <div class="field"><label>Client identifié (email ou pseudo)</label><input name="customer" placeholder="Facultatif : applique son tarif"></div>
+    <div class="field"><label>ou nom du client</label><input name="customer_name"></div><div class="field"><label>Téléphone (WhatsApp)</label><input name="customer_phone"></div>
+    {% if can_discount %}<div class="field"><label>Réduction (FCFA)</label><input name="discount" inputmode="decimal" value="0"></div>{% endif %}
+    <div class="field"><label>Paiement</label><select name="method"><option value="">Encaisser plus tard</option>{% for k, v in methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Réf. transaction Wave / OM</label><input name="transaction_ref"></div><div class="field"><label>Preuve (capture)</label><input type="file" name="proof"></div>
+  </div>
+  <p class="small muted">Le prix appliqué est calculé par le serveur selon la catégorie du client. Le crédit exige un client direct identifié, rattaché à ce point.</p>
+  <button class="btn btn-lg" type="submit"><i class="fa-solid fa-check"></i> Valider la vente</button>
+</div></form>
+{% else %}{{ empty('fa-box-open', 'Aucun stock disponible au point : la vente directe est impossible.') }}{% endif %}
+{% endblock %}

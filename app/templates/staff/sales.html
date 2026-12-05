@@ -1,0 +1,9 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Ventes{% endblock %}
+{% block main %}
+{% call page_head('Ventes') %}<form method="get"><select name="point" data-autosubmit><option value="">Tous les points</option>{% for p in points %}<option value="{{ p.id }}" {{ 'selected' if request.args.get('point') == p.id }}>{{ p.name }}</option>{% endfor %}</select></form>{% endcall %}
+<div class="card">{% if sales %}<div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Date</th><th>Point</th><th>Client</th><th class="right">Total</th><th>Paiement</th><th>État</th></tr></thead><tbody>
+  {% for s in sales %}<tr><td><a href="{{ url_for('staff.sale_detail', sale_id=s.id) }}">{{ s.number }}</a></td><td>{{ s.created_at | dt }}</td><td>{{ s.point.name if s.point }}</td><td>{{ s.customer_name or '—' }}</td><td class="right">{{ s.total | fcfa }}</td><td>{{ badge(s.payment_status) }}</td><td>{{ badge(s.status) }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-receipt', 'Aucune vente.') }}{% endif %}</div>
+{% endblock %}

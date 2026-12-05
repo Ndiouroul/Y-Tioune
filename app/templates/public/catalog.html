@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Catalogue{% endblock %}
+{% block content %}
+<section class="lp-catalog-head">
+  <div class="container">
+    <span class="lp-pill"><i class="fa-solid fa-basket-shopping"></i> Catalogue Y-Thioune</span>
+    <h1>Nos produits</h1>
+    <p class="lead">Prix public affiché. Connectez-vous pour voir le tarif de votre catégorie et commander.</p>
+    <form class="lp-search" method="get" role="search">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input name="q" value="{{ q }}" placeholder="Rechercher un produit (riz, huile, sucre…)" aria-label="Rechercher">
+      {% if family %}<input type="hidden" name="famille" value="{{ family }}">{% endif %}
+      <button class="btn">Rechercher</button>
+    </form>
+  </div>
+</section>
+
+<section class="container lp-catalog-body">
+  {% if families %}
+  <nav class="lp-chips" aria-label="Familles de produits">
+    <a class="{{ 'active' if not family }}" href="{{ url_for('public.catalog', q=q or None) }}">Tout</a>
+    {% for f in families %}<a class="{{ 'active' if family == f.id }}" href="{{ url_for('public.catalog', famille=f.id, q=q or None) }}">{{ f.name }}</a>{% endfor %}
+  </nav>
+  {% endif %}
+
+  <p class="muted small">{{ products | length }} produit{{ 's' if products | length != 1 }}{% if q %} pour « {{ q }} »{% endif %}</p>
+  {% if products %}
+  <div class="grid g4">
+    {% for p in products %}
+    <a class="card p-card lp-product" href="{{ url_for('public.product', qr_token=p.qr_token) }}">
+      <div class="img">{% if p.image %}<img src="{{ p.image | media }}" alt="{{ p.name }}" loading="lazy">{% else %}<span class="lp-noimg"><i class="fa-solid fa-box-open"></i></span>{% endif %}</div>
+      <div class="body">
+        <span class="name">{{ p.name }}</span>
+        <span class="row between"><span class="price">{{ p.direct_price | fcfa }}</span><small class="muted">/ {{ p.sale_unit }}</small></span>
+      </div>
+    </a>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card card-body center"><p class="muted">Aucun produit ne correspond à votre recherche.</p><a class="btn btn-outline" href="{{ url_for('public.catalog') }}">Voir tout le catalogue</a></div>
+  {% endif %}
+
+  <div class="lp-band lp-band-compact">
+    <div><h2>Envie de commander ?</h2><p>Connectez-vous pour obtenir votre tarif et retirer vos produits au point de votre quartier.</p></div>
+    <div class="row"><a class="btn btn-lg lp-btn-white" href="{{ url_for('auth.login') }}">Se connecter</a><a class="btn btn-lg btn-light" href="{{ url_for('public.discover') }}">Découvrir Y-Thioune</a></div>
+  </div>
+</section>
+{% endblock %}

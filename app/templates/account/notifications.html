@@ -1,0 +1,9 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Notifications{% endblock %}
+{% block main %}
+{% call page_head('Notifications') %}<form method="post">{{ csrf() }}<button class="btn btn-outline btn-sm" type="submit">Tout marquer comme lu</button></form>{% endcall %}
+<div class="card">{% if items %}<div class="table-wrap"><table class="table"><tbody>
+  {% for n in items %}<tr style="{{ 'font-weight:600' if not n.read_at }}"><td>{{ n.created_at | dt }}</td><td>{% if n.link %}<a href="{{ n.link }}">{{ n.title }}</a>{% else %}{{ n.title }}{% endif %}<div class="muted small">{{ n.body }}</div></td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-bell', 'Aucune notification.') }}{% endif %}</div>
+{% endblock %}

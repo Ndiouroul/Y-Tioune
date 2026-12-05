@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Facture {{ inv.number }}{% endblock %}
+{% block content %}
+<section class="section"><div class="container narrow">
+  <div class="card"><div class="card-body">
+    <div class="row between"><div><span class="eyebrow">Facture</span><h1 style="margin:.2rem 0">{{ inv.number }}</h1>
+      <span class="muted small">Émise le {{ inv.issued_at | dt }}</span></div>
+      <div class="right"><strong>Y-Thioune</strong><br><span class="small muted">{{ sale.point.name if sale.point else 'Commerçant partenaire' }}</span></div></div>
+    {% from "partials/macros.html" import badge %}
+    <p>Client : <strong>{{ sale.customer_name or 'Client comptoir' }}</strong> · Vente {{ sale.number }} · {{ badge(inv.status) }}</p>
+    <div class="table-wrap"><table class="table">
+      <thead><tr><th>Produit</th><th class="right">Qté</th><th class="right">Prix unitaire</th><th class="right">Montant</th></tr></thead>
+      <tbody>{% for l in sale.lines %}<tr><td>{{ l.name }}</td><td class="right">{{ l.quantity | qty }}</td><td class="right">{{ l.unit_price | fcfa }}</td><td class="right">{{ l.line_total | fcfa }}</td></tr>{% endfor %}</tbody>
+      <tfoot>
+        {% if sale.discount %}<tr><td colspan="3" class="right">Réduction</td><td class="right">− {{ sale.discount | fcfa }}</td></tr>{% endif %}
+        <tr><th colspan="3" class="right">Total</th><th class="right">{{ sale.total | fcfa }}</th></tr>
+        <tr><td colspan="3" class="right muted">Payé</td><td class="right">{{ sale.amount_paid | fcfa }}</td></tr>
+      </tfoot>
+    </table></div>
+    <button class="btn btn-outline btn-sm" type="button" data-print><i class="fa-solid fa-print"></i> Imprimer</button>
+  </div></div>
+</div></section>
+{% endblock %}

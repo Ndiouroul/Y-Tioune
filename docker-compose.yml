@@ -1,218 +1,184 @@
+name: y-tioune
+
+# Valeurs sensibles : aucune valeur par défaut, elles viennent de .env (voir .env.example).
+x-app-env: &app-env
+  APP_ENV: ${APP_ENV:-development}
+  SECRET_KEY: ${SECRET_KEY:?SECRET_KEY doit etre defini dans .env}
+  POSTGRES_DSN: postgresql+psycopg://${POSTGRES_USER:-ytioune}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit etre defini dans .env}@postgres:5432/${POSTGRES_DB:-ytioune}
+  ACCOUNTING_URL: http://accounting:8000
+  ACCOUNTING_API_TOKEN: ${ACCOUNTING_API_TOKEN:?ACCOUNTING_API_TOKEN doit etre defini dans .env}
+  REDIS_URL: redis://redis:6379/0
+  KAFKA_BROKERS: ${KAFKA_BROKERS:-redpanda:9092}
+  STORAGE_PATH: /app/storage
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  SEAWEED_ENDPOINT: ${SEAWEED_ENDPOINT:-http://seaweedfs:8333}
+  SEAWEED_BUCKET: ${SEAWEED_BUCKET:-ytioune-files}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5007}
+  SEED_DEMO: ${SEED_DEMO:-false}
+  TRUSTED_PROXY_COUNT: ${TRUSTED_PROXY_COUNT:-0}
+  FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
+  SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
+  AUTO_MIGRATE: "false"
+
+# Service comptable : sa propre base, et l'outbox opérationnelle en lecture seule.
+x-acc-env: &acc-env
+  APP_ENV: ${APP_ENV:-development}
+  ACCOUNTING_DATABASE_URL: postgresql+psycopg://${ACC_POSTGRES_USER:-ytioune_acc}:${ACC_POSTGRES_PASSWORD:?ACC_POSTGRES_PASSWORD doit etre defini dans .env}@accounting-db:5432/${ACC_POSTGRES_DB:-ytioune_acc}
+  ACCOUNTING_API_TOKEN: ${ACCOUNTING_API_TOKEN:?ACCOUNTING_API_TOKEN doit etre defini dans .env}
+  ACCOUNTING_SIGNING_KEY: ${ACCOUNTING_SIGNING_KEY:?ACCOUNTING_SIGNING_KEY doit etre defini dans .env}
+  OPERATIONS_READ_DSN: postgresql+psycopg://ytioune_outbox_reader:${OUTBOX_READER_PASSWORD:?OUTBOX_READER_PASSWORD doit etre defini dans .env}@postgres:5432/${POSTGRES_DB:-ytioune}
+
+x-hardening: &hardening
+  read_only: true
+  tmpfs: ["/tmp"]
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: ["ALL"]
+  restart: unless-stopped
 
 services:
-
-  # --- COUCHE SEEDING & INITIALISATION ---
-  bootstrap:
-    build:
-      context: .
-      dockerfile: dockerfiles/Dockerfile.bootstrap
-    restart: "no"
-    volumes:
-      - ./layers/bootstrap:/app
-    command: python main_bootstrap.py
-    env_file:
-      - .env
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
-      POSTGRES_HOST: postgres
-      ARANGO_HOST: http://arango:8529
-      SEAWEED_ENDPOINT: http://seaweedfs:8333
-    depends_on:
-      postgres:
-        condition: service_healthy
-      arango:
-        condition: service_started
-      redpanda:
-        condition: service_started
-      seaweedfs:
-        condition: service_healthy
-
-  # --- COUCHE API INTERFACE ---
-  flask:
-    build:
-      context: .
-      dockerfile: dockerfiles/Dockerfile.flask
-    container_name: flask_app
-    restart: unless-stopped
-    ports:
-      - "5000:5000"
-    volumes:
-      - ./storage:/app/storage
-    env_file:
-      - .env
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
-      POSTGRES_HOST: postgres
-      ARANGO_HOST: http://arango:8529
-      MODEL_GENERATIVE_URL: ${MODEL_GENERATIVE_URL:-http://model_generative:5001}
-      MODEL_GENERATIVE_MODEL: ${MODEL_GENERATIVE_MODEL:-local-model}
-      MODEL_GENERATIVE_API_KEY: ${MODEL_GENERATIVE_API_KEY:-}
-      MODEL_TIMEOUT_SECONDS: ${MODEL_TIMEOUT_SECONDS:-20}
-      MODEL_PREDICTION_URL: http://model_predictive:5002
-#      MODEL_RL_URL: http://model_rl:5004
-      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:5000}
-    command: gunicorn --worker-class gthread --workers 1 --threads 100 -b 0.0.0.0:5000 "interface.web.app:create_app()"
-    depends_on:
-      postgres:
-        condition: service_healthy
-      arango:
-        condition: service_started
-      redpanda:
-        condition: service_started
-      seaweedfs:
-        condition: service_healthy
-
-  
-  # --- TRAITEMENT PLANIFIÉ DES RETARDS (README §6.9) ---
-  scheduler:
-    build:
-      context: .
-      dockerfile: dockerfiles/Dockerfile.flask
-    container_name: y-tioune-scheduler
-    restart: unless-stopped
-    command: python -m interface.scheduler
-    volumes:
-      - ./storage:/app/storage
-    env_file:
-      - .env
-    environment:
-      SEAWEED_ENDPOINT: http://seaweedfs:8333
-      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
-      RETARDS_INTERVAL_SECONDS: 86400
-    depends_on:
-      seaweedfs:
-        condition: service_healthy
-
-  # --- MICROSERVICE COMPTABILITÉ (readme_md.md §7) ---
-  comptabilite:
-    build:
-      context: .
-      dockerfile: dockerfiles/Dockerfile.flask
-    container_name: y-tioune-comptabilite
-    restart: unless-stopped
-    command: python -m interface.comptabilite_service
-    volumes:
-      - ./storage:/app/storage
-    env_file:
-      - .env
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
-      KAFKA_EVENTS_TOPIC: y-tioune.events
-      KAFKA_COMPTA_GROUP: y-tioune-comptabilite
-      COMPTA_PORT: 5010
-      STORAGE_PATH: /app/storage
-    depends_on:
-      redpanda:
-        condition: service_started
-      seaweedfs:
-        condition: service_healthy
-
-  # --- COUCHE TRAITEMENT TEMPS RÉEL ---
-  processing:
-    build:
-      context: .
-      dockerfile: dockerfiles/Dockerfile.processing
-    container_name: processing_service
-    restart: unless-stopped
-    command: python main_processing.py
-    volumes:
-      - ./layers/processing:/app
-      - processing_storage:/app/processed_files
-    env_file:
-      - .env
-    ports:
-      - "05314:05314"
-    environment:
-      KAFKA_BOOTSTRAP_SERVERS: redpanda_broker:9092
-      POSTGRES_HOST: postgres
-      ARANGO_HOST: http://arango:8529
-      SEAWEED_ENDPOINT: http://seaweedfs:8333
-    depends_on:
-      postgres:
-        condition: service_healthy
-      arango:
-        condition: service_started
-      redpanda:
-        condition: service_started
-
-  
-  # --- COUCHE BASES DE DONNÉES ---
   postgres:
-    image: timescale/timescaledb:latest-pg16
-    container_name: postgres_db
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-ytioune}
+      POSTGRES_USER: ${POSTGRES_USER:-ytioune}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD doit etre defini dans .env}
+    volumes: [postgres_data:/var/lib/postgresql/data]
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
-    env_file:
-      - .env
-    ports:
-      - "${POSTGRES_HOST_PORT:-5434}:5432"
-    volumes:
-      - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 20
 
-  arango:
-    image: arangodb:3.12.5
-    container_name: arango_db
-    restart: unless-stopped
+  accounting-db:
+    image: postgres:16-alpine
     environment:
-      ARANGO_ROOT_PASSWORD: ${ARANGO_ROOT_PASSWORD}
-    ports:
-      - "${ARANGO_HOST_PORT:-8531}:8529"
-    volumes:
-      - arango_data:/var/lib/arangodb3
+      POSTGRES_DB: ${ACC_POSTGRES_DB:-ytioune_acc}
+      POSTGRES_USER: ${ACC_POSTGRES_USER:-ytioune_acc}
+      POSTGRES_PASSWORD: ${ACC_POSTGRES_PASSWORD:?ACC_POSTGRES_PASSWORD doit etre defini dans .env}
+    volumes: [accounting_data:/var/lib/postgresql/data]
+    networks: [accounting]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    user: redis
+    networks: [backend]
+    <<: *hardening
+
+  redpanda:
+    image: redpandadata/redpanda:v24.2.7
+    command: ["redpanda", "start", "--smp=1", "--memory=1G", "--reserve-memory=0M", "--overprovisioned",
+              "--node-id=0", "--check=false", "--reactor-backend=epoll", "--kafka-addr=PLAINTEXT://0.0.0.0:9092",
+              "--advertise-kafka-addr=PLAINTEXT://redpanda:9092"]
+    volumes: [redpanda_data:/var/lib/redpanda]
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+
+  # Stockage objet (activer avec STORAGE_BACKEND=s3) : docker compose --profile s3 up
   seaweedfs:
-    image: chrislusf/seaweedfs:latest
-    command:
-      - server
-      - -s3
-      - -s3.port=8333
-      - -s3.config=/etc/seaweedfs/s3.json
-      - -dir=/data
-      - -master.volumeSizeLimitMB=1024
-    ports:
-      - "${SEAWEED_S3_PORT:-8335}:8333"
-      - "${SEAWEED_MASTER_PORT:-9335}:9333"
-      - "${SEAWEED_FILER_PORT:-8890}:8888"
+    profiles: ["s3"]
+    image: chrislusf/seaweedfs:3.80
+    command: ["server", "-s3", "-s3.port=8333", "-s3.config=/etc/seaweedfs/s3.json", "-dir=/data",
+              "-master.volumeSizeLimitMB=1024"]
     volumes:
       - seaweed_data:/data
       - ./seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
-    healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null 2>&1"]
-      interval: 10s
-      timeout: 5s
-      retries: 20
-      start_period: 15s
-
-
-  # --- COUCHE BUS D'ÉVÉNEMENTS (REDPANDA) ---
-  redpanda:
-    image: docker.redpanda.com/redpandadata/redpanda:latest
+    networks: [backend]
+    security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
-    command:
-      - redpanda
-      - start
-      - --mode
-      - dev-container
-      - --set redpanda.auto_create_topics_enabled=true
-      - --kafka-addr
-      - internal://0.0.0.0:9092,external://0.0.0.0:19092
-      - --advertise-kafka-addr
-      - internal://redpanda_broker:9092,external://localhost:19094
-    ports:
-      - "${REDPANDA_EXTERNAL_PORT:-19094}:19094"
-    volumes:
-      - redpanda_data:/var/lib/redpanda
 
+  # Initialisation unique : schémas, compte de direction, rôle de lecture de l'outbox, topic, bucket.
+  bootstrap:
+    <<: *hardening
+    build: {context: ., dockerfile: dockerfiles/Dockerfile}
+    image: y-tioune/app:dev
+    restart: "no"
+    command: ["python", "-m", "ytioune.bootstrap"]
+    env_file: [.env]
+    environment:
+      <<: [*app-env, *acc-env]
+      AUTO_MIGRATE: "true"
+      BOOTSTRAP_STRICT: ${BOOTSTRAP_STRICT:-true}
+    networks: [backend, accounting]
+    depends_on:
+      postgres: {condition: service_healthy}
+      accounting-db: {condition: service_healthy}
+      redis: {condition: service_started}
+      redpanda: {condition: service_started}
 
-# --- VOLUMES NOMMÉS (PERSISTANTS) ---
+  web:
+    <<: *hardening
+    image: y-tioune/app:dev
+    env_file: [.env]
+    environment: *app-env
+    # Interface locale uniquement : exposer via un reverse proxy HTTPS.
+    ports: ["127.0.0.1:${APP_PORT:-5007}:8000"]
+    volumes: [ytioune_storage:/app/storage]
+    networks: [backend, frontend]
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  # Tâches planifiées : retards de crédit, dettes commerçants, relais outbox -> Redpanda.
+  worker:
+    <<: *hardening
+    image: y-tioune/app:dev
+    command: ["python", "-m", "ytioune.worker"]
+    env_file: [.env]
+    environment: *app-env
+    volumes: [ytioune_storage:/app/storage]
+    networks: [backend, frontend]
+    healthcheck: {disable: true}
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  # Service comptable indépendant : API interne (jamais publiée) et consommateur d'événements.
+  accounting:
+    <<: *hardening
+    image: y-tioune/app:dev
+    command: ["gunicorn", "--workers", "2", "-b", "0.0.0.0:8000", "ytioune.accounting.app:create_app()"]
+    env_file: [.env]
+    environment: *acc-env
+    networks: [backend, accounting]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+  accounting-worker:
+    <<: *hardening
+    image: y-tioune/app:dev
+    command: ["python", "-m", "ytioune.accounting.worker"]
+    env_file: [.env]
+    environment: *acc-env
+    networks: [backend, accounting]
+    healthcheck: {disable: true}
+    depends_on:
+      bootstrap: {condition: service_completed_successfully}
+
+networks:
+  frontend:
+  backend:
+    internal: true
+  accounting:
+    internal: true
+
 volumes:
   postgres_data:
-  arango_data:
+  accounting_data:
+  ytioune_storage:
   seaweed_data:
   redpanda_data:
-  flask_storage:
-  processing_storage:

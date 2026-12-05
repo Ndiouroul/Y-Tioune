@@ -1,0 +1,9 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Mes achats{% endblock %}
+{% block main %}
+{% call page_head('Mes achats', 'Factures de vos achats au point et de vos commandes retirées.') %}{% endcall %}
+<div class="card">{% if sales %}<div class="table-wrap"><table class="table"><thead><tr><th>Vente</th><th>Date</th><th class="right">Total</th><th>Paiement</th><th>Facture</th></tr></thead><tbody>
+  {% for s in sales %}<tr><td>{{ s.number }}</td><td>{{ s.created_at | dt }}</td><td class="right">{{ s.total | fcfa }}</td><td>{{ badge(s.payment_status) }}</td><td>{% if s.invoice %}<a href="{{ url_for('public.invoice', token=s.invoice.access_token) }}">{{ s.invoice.number }}</a>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-receipt', 'Aucun achat enregistré.') }}{% endif %}</div>
+{% endblock %}

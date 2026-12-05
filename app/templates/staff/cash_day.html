@@ -1,0 +1,15 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Caisse — {{ point.name }}{% endblock %}
+{% block main %}
+{% call page_head('Caisse du ' ~ day.strftime('%d/%m/%Y'), point.name, url_for('staff.cash_list')) %}{{ badge(cs.status) }}{% endcall %}
+<div class="grid g3">{% for m, v in cs.expected.items() %}{{ stat('Attendu — ' ~ methods.get(m, m), v | fcfa, 'fa-coins') }}{% endfor %}</div>
+<div class="grid g2" style="margin-top:1.2rem">
+  <div class="card"><div class="card-head"><h3>Ventes du jour</h3></div><div class="table-wrap"><table class="table"><tbody>{% for s in sales %}<tr><td>{{ s.number }}</td><td>{{ s.created_at | dt('%H:%M') }}</td><td class="right">{{ s.total | fcfa }}</td><td>{{ badge(s.payment_status) }}</td></tr>{% else %}<tr><td class="muted">Aucune vente.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card"><div class="card-head"><h3>Paiements du jour</h3></div><div class="table-wrap"><table class="table"><tbody>{% for p in pays %}<tr><td>{{ p.reference }}</td><td>{{ methods.get(p.method, p.method) }}</td><td class="right">{{ p.amount | fcfa }}</td><td>{{ badge(p.status) }}</td></tr>{% else %}<tr><td class="muted">Aucun paiement.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% if cs.status == 'open' %}<div class="card" style="margin-top:1.2rem"><div class="card-body"><h3>Déclarer la remise au responsable de quartier</h3>
+  <form method="post" class="form">{{ csrf() }}<input type="hidden" name="jour" value="{{ day.isoformat() }}"><div class="grid g3">{% for m in ('cash','wave','orange_money') %}<div class="field"><label>Reversé — {{ methods[m] }}</label><input name="declared_{{ m }}" value="{{ cs.expected.get(m, 0) }}" inputmode="decimal"></div>{% endfor %}</div>
+  <div class="field"><label>Commentaire</label><input name="comment"></div><button class="btn">Déclarer la remise</button></form></div></div>
+{% else %}<p style="margin-top:1rem"><a class="btn btn-outline" href="{{ url_for('staff.cash_detail', session_id=cs.id) }}">Voir la remise</a></p>{% endif %}
+{% endblock %}

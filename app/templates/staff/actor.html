@@ -1,0 +1,27 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Compte{% endblock %}
+{% block main %}
+{% call page_head(target.email, states[target.state], url_for('staff.actors')) %}{% endcall %}
+<div class="grid g2">
+  <div class="card"><div class="card-body"><h3>Identité</h3>
+    <div class="kv"><span>Nom</span><strong>{{ target.first_name }} {{ target.last_name }}</strong></div>
+    {% if full %}<div class="kv"><span>Pseudonyme</span><strong>{{ target.pseudo or '—' }}</strong></div>
+    <div class="kv"><span>Téléphone</span><strong>{{ target.phone or '—' }} {% if target.phone_verified_at %}<i class="fa-solid fa-circle-check" style="color:var(--green)"></i>{% endif %}</strong></div>{% endif %}
+    <div class="kv"><span>Catégorie</span><strong>{{ {'direct':'Client direct','transformer':'Transformateur','reseller':'Revendeur direct'}[target.commercial_category] }}</strong></div>
+    <h3 style="margin-top:1rem">Rôles</h3>
+    <ul>{% for r in target.roles %}<li>{{ ROLES[r.role] }} — {{ label(r.scope_type, r.scope_id) }} {{ badge(r.status) }}
+      {% if can_manage and r.status == 'active' %}<form method="post" class="row" style="gap:.3rem;display:inline-flex">{{ csrf() }}<input type="hidden" name="action" value="revoke_role"><input type="hidden" name="assignment_id" value="{{ r.id }}"><input name="reason" placeholder="Motif" required><button class="btn btn-sm btn-danger">Retirer</button></form>{% endif %}</li>{% else %}<li class="muted">Aucun rôle.</li>{% endfor %}</ul>
+  </div></div>
+  <div class="stack">
+    {% if target.state == 'pending_activation' %}<div class="card"><div class="card-body"><form method="post">{{ csrf() }}<input type="hidden" name="action" value="resend"><button class="btn btn-outline">Renvoyer le lien d'activation</button></form></div></div>{% endif %}
+    {% if can_manage %}<div class="card"><div class="card-body"><h3>Activation / désactivation</h3>
+      <form method="post" class="form">{{ csrf() }}<div class="field"><label>Motif</label><input name="reason" required></div>
+        <div class="row">{% if target.state in ('disabled','suspended') %}<button class="btn" name="action" value="active">Réactiver</button>{% else %}<button class="btn btn-outline" name="action" value="suspended">Suspendre</button><button class="btn btn-danger" name="action" value="disabled">Désactiver</button>{% endif %}</div></form></div></div>{% endif %}
+    {% if affiliations %}<div class="card"><div class="card-body"><h3>Point de rattachement</h3>
+      <ul class="small">{% for a in affiliations %}<li>{{ a.point.name }} — {{ a.started_at | dt('%d/%m/%Y') }}{% if a.active %} {{ badge('active') }}{% endif %}</li>{% endfor %}</ul>
+      {% if can_manage or has_any('quartier_manager','commune_manager','department_manager','owner') %}<form method="post" class="row" style="gap:.3rem">{{ csrf() }}<input type="hidden" name="action" value="affiliate"><select name="point_id">{% for id, name in scopes.point %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select><input name="reason" placeholder="Motif" required><button class="btn btn-sm">Changer</button></form>{% endif %}
+    </div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

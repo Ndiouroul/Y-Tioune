@@ -1,0 +1,12 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Paiements{% endblock %}
+{% block main %}
+{% call page_head('Paiements', 'Un paiement Wave / Orange Money est confirmé par le prestataire ou par un responsable autre que celui qui l\'a saisi.') %}
+<form method="get"><select name="statut" data-autosubmit><option value="">Tous</option>{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if current == k }}>{{ v }}</option>{% endfor %}</select></form>{% endcall %}
+<div class="card">{% if items %}<div class="table-wrap"><table class="table"><thead><tr><th>Réf.</th><th>Date</th><th>Point</th><th>Objet</th><th>Moyen</th><th class="right">Montant</th><th>Transaction</th><th>État</th>{% if can_review %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for p in items %}<tr><td>{{ p.reference }}</td><td>{{ p.created_at | dt }}</td><td>{{ p.point.name if p.point }}</td><td>{{ p.purpose }}</td><td>{{ methods.get(p.method, p.method) }}</td><td class="right">{{ p.amount | fcfa }}</td>
+    <td class="small">{{ p.transaction_ref or '' }}{% if p.destination_account %}<div class="muted">→ {{ p.destination_account }}</div>{% endif %}{% if p.proof %}<a href="{{ url_for('staff.private_file', key=p.proof) }}" target="_blank">preuve</a>{% endif %}</td><td>{{ badge(p.status) }}</td>
+    {% if can_review %}<td>{% if p.status == 'under_review' and p.created_by_id != current_user.id %}<form method="post" class="row" style="gap:.2rem">{{ csrf() }}<input type="hidden" name="payment_id" value="{{ p.id }}"><input name="note" placeholder="Vérification (relevé…)" style="max-width:150px"><button class="btn btn-sm btn-success" name="action" value="approve">Confirmer</button><button class="btn btn-sm btn-danger" name="action" value="refuse">Refuser</button></form>{% endif %}</td>{% endif %}</tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-mobile-screen', 'Aucun paiement.') }}{% endif %}</div>
+{% endblock %}

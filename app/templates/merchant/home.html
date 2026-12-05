@@ -1,0 +1,23 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Mon commerce{% endblock %}
+{% block main %}
+{% call page_head(m.business_name, kinds[m.kind] ~ (' · ' ~ regimes[s.contract.regime] if s.contract else '')) %}{% endcall %}
+<div class="grid g4">{{ stat('Plafond', m.current_limit | fcfa, 'fa-gauge', 'Série ' ~ m.on_time_streak ~ '/3') }}{{ stat('Disponible', s.available_limit | fcfa, 'fa-wallet') }}{{ stat('Somme due', s.open_debt | fcfa, 'fa-file-invoice') }}{{ stat('Recettes déclarées', s.revenue | fcfa, 'fa-coins') }}</div>
+{% if s.eligible and m.current_limit < max_limit %}<form method="post" style="margin-top:1rem">{{ csrf() }}<input type="hidden" name="action" value="increase"><button class="btn">Demander une augmentation de 10 000 FCFA</button></form>{% endif %}
+{% for a in allocations if a.status == 'in_transit' %}<div class="notice" style="margin-top:1rem">Marchandises en route : <a href="{{ url_for('merchant.allocation', allocation_id=a.id) }}">{{ a.number }} ({{ a.value | fcfa }})</a> — confirmez la réception.</div>{% endfor %}
+<div class="grid g2" style="margin-top:1.2rem">
+  <div class="card"><div class="card-body"><h3>{{ 'Enregistrer une vente / consommation' if m.kind == 'transformer' else 'Enregistrer une vente' }}</h3>
+    <form class="form" method="post">{{ csrf() }}{{ idem() }}<input type="hidden" name="action" value="declare">
+      <div class="grid g2"><div class="field"><label>Type</label><select name="kind">{% for k, v in dkinds.items() if k != 'consumption' or m.kind == 'transformer' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Produit</label><select name="product_id">{% for b in s.stock %}<option value="{{ b.product_id }}">{{ b.product.name }} ({{ b.quantity | qty }} {{ b.product.stock_unit }})</option>{% endfor %}</select></div>
+      <div class="field"><label>Quantité (unité de stock)</label><input name="quantity" required></div><div class="field"><label>Prix appliqué au client (facultatif)</label><input name="unit_price"></div></div>
+      <input name="note" placeholder="Note"><button class="btn">Enregistrer</button></form></div></div>
+  <div class="card"><div class="card-body"><h3>Demander des marchandises</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="request">{{ item_lines(products, 'Produits', 3) }}<input name="note" placeholder="Précisions"><button class="btn btn-outline">Envoyer la demande</button></form></div></div>
+</div>
+<div class="grid g2" style="margin-top:1.2rem">
+  <div class="card"><div class="card-head"><h3>Mon stock</h3></div><ul class="card-body small">{% for b in s.stock %}<li>{{ b.product.name }} : {{ b.quantity | qty }} {{ b.product.stock_unit }}</li>{% else %}<li class="muted">Aucun stock.</li>{% endfor %}</ul></div>
+  <div class="card"><div class="card-head"><h3>Obligations financières</h3></div><div class="table-wrap"><table class="table"><tbody>{% for d in debts %}<tr><td>échéance {{ d.due_at | dt('%d/%m/%Y') }}</td><td class="right">{{ d.amount | fcfa }}</td><td class="right">payé {{ d.paid_amount | fcfa }}</td><td>{{ badge(d.status) }}</td></tr>{% else %}<tr><td class="muted">Aucune dette.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Historique</h3></div><div class="table-wrap"><table class="table"><tbody>{% for d in declarations %}<tr><td>{{ d.created_at | dt }}</td><td>{{ dkinds[d.kind] }}</td><td>{{ d.product.name }} × {{ d.quantity | qty }}</td><td class="right">{{ d.amount_due | fcfa }}</td></tr>{% else %}<tr><td class="muted">Aucune opération.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

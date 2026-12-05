@@ -1,0 +1,19 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Mon espace{% endblock %}
+{% block main %}
+{% call page_head('Bonjour ' ~ (current_user.first_name or current_user.pseudo), affiliation and ('Point de retrait : ' ~ affiliation.point.name) or 'Aucun point de rattachement') %}
+  <a class="btn" href="{{ url_for('account.catalog_page') }}"><i class="fa-solid fa-store"></i> Commander</a>
+{% endcall %}
+<div class="grid g4">
+  {{ stat('Panier', cart_count ~ ' article(s)', 'fa-basket-shopping') }}
+  {{ stat('Commandes', orders | length, 'fa-bag-shopping') }}
+  {% if credit_account %}{{ stat('Plafond de crédit', credit_account.limit | fcfa, 'fa-hand-holding-dollar') }}{% endif %}
+  {{ stat('Rémunération GPU', gpu_balance | fcfa, 'fa-microchip') }}
+</div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Dernières commandes</h3><a href="{{ url_for('account.orders_list') }}">Tout voir</a></div>
+  {% if orders %}<div class="table-wrap"><table class="table"><tbody>
+    {% for o in orders %}<tr><td><a href="{{ url_for('account.order_detail', order_id=o.id) }}">{{ o.number }}</a></td><td>{{ o.created_at | dt }}</td><td class="right">{{ o.total | fcfa }}</td><td>{{ badge(o.status) }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}{{ empty('fa-bag-shopping', 'Aucune commande pour le moment.', url_for('account.catalog_page'), 'Voir les produits') }}{% endif %}
+</div>
+{% endblock %}

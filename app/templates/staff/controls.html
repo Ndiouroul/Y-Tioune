@@ -1,0 +1,14 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Contrôles{% endblock %}
+{% block main %}
+{% call page_head('Contrôles et anomalies', 'Événements traités : ' ~ status.position ~ ' · ' ~ (status.events | tojson), url_for('staff.accounting')) %}
+{% if can_write %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="integrity"><button class="btn"><i class="fa-solid fa-shield-halved"></i> Contrôle d'intégrité</button></form>{% endif %}{% endcall %}
+{% if stock_problems %}<div class="notice warn" style="margin-bottom:1rem">Stocks incohérents avec les mouvements : {{ stock_problems | length }} cas.</div>{% endif %}
+<div class="card"><div class="card-head"><h3>Anomalies</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for a in anomalies %}<tr><td>{{ a.created_at | dt }}</td><td>{{ a.description }}{% if a.resolution %}<div class="small muted">{{ a.resolution }}</div>{% endif %}</td><td>{{ badge(a.status) }}</td>
+    <td>{% if a.status == 'open' and can_write %}<form method="post" class="row" style="gap:.2rem">{{ csrf() }}<input type="hidden" name="action" value="resolve"><input type="hidden" name="id" value="{{ a.id }}"><select name="status"><option value="justified">Justifiée</option><option value="corrected">Corrigée</option></select><input name="correction_seq" placeholder="N° écriture" style="max-width:90px"><input name="resolution" placeholder="Explication" required><button class="btn btn-sm">OK</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td class="muted">Aucune anomalie.</td></tr>{% endfor %}</tbody></table></div></div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Clôtures journalières signées</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for c in closures %}<tr><td>{{ c.day }}</td><td>{{ c.entries }} écriture(s)</td><td>jusqu'au n°{{ c.last_seq }}</td><td>{{ badge(c.status) }}</td><td>{{ 'Signature valide' if c.valid_signature else 'SIGNATURE INVALIDE' }}</td></tr>{% else %}<tr><td class="muted">Aucune clôture.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

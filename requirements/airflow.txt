@@ -1,5 +1,0 @@
-pandas
-tqdm
-requests
-python-dotenv
-confluent-kafka

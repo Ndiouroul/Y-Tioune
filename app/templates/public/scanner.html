@@ -1,0 +1,23 @@
+{% extends "layouts/dashboard.html" if staff else "base.html" %}
+{% block title %}Scanner{% endblock %}
+{% macro body() %}
+<div class="card"><div class="card-body">
+  <h1>Scanner un produit</h1>
+  <p class="muted">QR code Y-Thioune, code-barres ou référence interne.</p>
+  {% if not_found %}<div class="notice warn">Aucun produit ne correspond au code « {{ code }} ».</div>{% endif %}
+  <div id="scan-native">
+    <div class="row"><button class="btn" id="start-cam" type="button"><i class="fa-solid fa-camera"></i> Utiliser la caméra</button>
+      <label class="btn btn-outline">Charger une photo<input id="qr-file" type="file" accept="image/*" capture="environment" class="hidden"></label></div>
+    <video id="cam" class="hidden" playsinline muted style="width:100%;max-width:420px;border-radius:12px;margin-top:1rem"></video>
+    <p id="scan-status" class="muted small" data-target="{{ 'staff' if staff else 'public' }}"></p>
+  </div>
+  <div id="scan-fallback" class="hidden notice">Votre navigateur ne lit pas les QR codes : saisissez le code ci-dessous ou utilisez l'appareil photo de votre téléphone.</div>
+  <form class="row" method="get" style="gap:.5rem;margin-top:1rem">
+    <input name="code" placeholder="Code, code-barres ou référence" value="{{ code }}" class="grow" required>
+    <button class="btn" type="submit">Rechercher</button>
+  </form>
+</div></div>
+{% endmacro %}
+{% block main %}{{ body() }}{% endblock %}
+{% block content %}<section class="section"><div class="container narrow">{{ body() }}</div></section>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scanner.js') }}" defer></script>{% endblock %}

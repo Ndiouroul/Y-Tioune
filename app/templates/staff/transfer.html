@@ -1,0 +1,10 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Transfert {{ tr.number }}{% endblock %}
+{% block main %}
+{% call page_head('Transfert ' ~ tr.number, tr.source.name ~ ' → ' ~ tr.destination.name, url_for('staff.stocks')) %}{{ badge(tr.status) }}{% endcall %}
+<form method="post" class="card">{{ csrf() }}<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Expédié</th><th class="right">Reçu</th></tr></thead><tbody>
+  {% for l in tr.lines %}<tr><td>{{ l.product.name }}</td><td class="right">{{ l.quantity | qty }} {{ l.product.stock_unit }}</td><td class="right">{% if tr.status == 'in_transit' %}<input name="received_{{ l.id }}" value="{{ l.quantity | qty }}" style="max-width:100px" {{ 'readonly' if tr.order_id }}>{% else %}{{ (l.received_quantity or 0) | qty }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>
+{% if tr.status == 'in_transit' %}<div class="card-foot"><input name="note" placeholder="Observation (écart, état…)"> <button class="btn">Confirmer la réception</button><p class="small muted">Tout écart devient une perte de transit tracée.</p></div>{% endif %}</form>
+{% endblock %}

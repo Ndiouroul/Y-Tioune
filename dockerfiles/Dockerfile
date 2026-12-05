@@ -1,41 +1,34 @@
-# syntax=docker/dockerfile:1
-# =============================================================================
-#  y-tioune — Dockerfile de reconstruction
-#
-#  ⚠️  Généré à partir de l'arborescence ; le point d'entrée et les dépendances
-#       restent à confirmer avec les vraies sources.
-#
-#  Build :
-#      docker build -f dockerfiles/Dockerfile -t y-tioune/app:dev .
-# =============================================================================
-FROM python:3.12-slim AS runtime
+# Image unique Y-Thioune : web, worker, service comptable, worker comptable et bootstrap.
+# Build : docker build -f dockerfiles/Dockerfile -t y-tioune/app:dev .
+FROM python:3.12-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/app \
     PIP_NO_CACHE_DIR=1 \
     PIP_DISABLE_PIP_VERSION_CHECK=1
 
 WORKDIR /app
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
-        build-essential \
-        libpq-dev \
-        curl \
- && rm -rf /var/lib/apt/lists/*
+COPY requirements/app.txt /tmp/app.txt
+RUN pip install -r /tmp/app.txt && rm /tmp/app.txt
 
-# Les fichiers de requirements référencent base.txt en chemin relatif.
-COPY requirements/ /tmp/requirements/
-RUN pip install -r /tmp/requirements/prod.txt
+# Code en lecture seule (propriété de root) ; seul /app/storage est inscriptible par l'utilisateur applicatif.
+COPY --chown=root:root app/ytioune /app/ytioune
+COPY --chown=root:root app/templates /app/templates
+COPY --chown=root:root app/static /app/static
+COPY --chown=root:root app/wsgi.py /app/wsgi.py
+RUN useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin ytioune \
+    && mkdir -p /app/storage && chown ytioune:ytioune /app/storage && chmod 750 /app/storage
 
-COPY . .
+USER ytioune
 
-# UID 1000 pour rester compatible avec les volumes montés depuis l'hôte.
-RUN useradd --create-home --uid 1000 appuser \
- && chown -R appuser:appuser /app
-USER appuser
+ENV PYTHONPATH=/app \
+    STORAGE_PATH=/app/storage \
+    FORWARDED_ALLOW_IPS=127.0.0.1
 
 EXPOSE 8000
 
-CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--access-logfile", "-", "interface.wsgi:app"]
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/sante', timeout=4)" || exit 1
+
+CMD ["sh", "-c", "exec gunicorn --worker-class gthread --workers 2 --threads 4 --timeout 120 --limit-request-line 8190 --forwarded-allow-ips \"$FORWARDED_ALLOW_IPS\" -b 0.0.0.0:8000 wsgi:app"]

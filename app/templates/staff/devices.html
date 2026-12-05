@@ -1,0 +1,12 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Gestion locale{% endblock %}
+{% block main %}
+{% call page_head('Gestion locale (hors connexion)', 'Appareils autorisés à travailler hors ligne et à synchroniser leurs opérations.') %}{% endcall %}
+{% if token %}<div class="notice warn" style="margin-bottom:1rem"><strong>Jeton de l'appareil (affiché une seule fois) :</strong><div class="mono" style="word-break:break-all;margin-top:.4rem">{{ token }}</div><small>Saisissez-le dans l'application desktop / mobile. Il peut être révoqué à tout moment.</small></div>{% endif %}
+<div class="card"><div class="card-body"><form class="row" method="post" style="gap:.4rem">{{ csrf() }}<input name="name" placeholder="Nom de l'appareil" required><select name="location_id">{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select><button class="btn">Enregistrer l'appareil</button></form>
+  <p class="small muted">L'appareil télécharge le catalogue, les tarifs et le stock de l'emplacement (<span class="mono">GET /api/v1/local/snapshot</span>), enregistre ventes et pertes en local, puis les envoie par lots (<span class="mono">POST /api/v1/local/sync</span>). Le serveur revérifie chaque opération et reste seul à comptabiliser.</p></div></div>
+<div class="card" style="margin-top:1.2rem"><div class="table-wrap"><table class="table"><tbody>
+  {% for d in devices %}<tr><td>{{ d.name }}</td><td>{{ d.location.name }}</td><td>Dernière synchro : {{ d.last_sync_at | dt }}</td><td>{{ badge(d.status) }}</td><td>{% if d.status == 'active' %}<form method="post">{{ csrf() }}<input type="hidden" name="action" value="revoke"><input type="hidden" name="device_id" value="{{ d.id }}"><button class="btn btn-sm btn-danger">Révoquer</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td class="muted">Aucun appareil.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

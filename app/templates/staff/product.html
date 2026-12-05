@@ -1,0 +1,26 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}{{ p.name }}{% endblock %}
+{% block main %}
+{% call page_head(p.name, p.sku ~ ' · stock total ' ~ (total | qty) ~ ' ' ~ p.stock_unit, url_for('staff.catalog_page')) %}<a class="btn btn-outline" href="{{ url_for('staff.product_label', product_id=p.id) }}"><i class="fa-solid fa-qrcode"></i> Étiquette</a>{% endcall %}
+<div class="grid g2">
+  <div class="card"><div class="card-body"><h3>Fiche</h3>
+    <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="update">
+      <div class="field"><label>Nom</label><input name="name" value="{{ p.name }}" {{ 'disabled' if not can_edit }}></div>
+      <div class="grid g2"><div class="field"><label>Famille</label><select name="family_id" {{ 'disabled' if not can_edit }}><option value="">—</option>{% for fm in families %}<option value="{{ fm.id }}" {{ 'selected' if fm.id == p.family_id }}>{{ fm.name }}</option>{% endfor %}</select></div>
+      <div class="field"><label>Code-barres</label><input name="barcode" value="{{ p.barcode or '' }}" {{ 'disabled' if not can_edit }}></div></div>
+      <div class="field"><label>Description</label><textarea name="description" rows="3" {{ 'disabled' if not can_edit }}>{{ p.description }}</textarea></div>
+      <p class="small muted">Unité de stock : {{ p.stock_unit }} · unité de vente : {{ p.sale_unit }} (× {{ p.sale_factor | qty }}) · coût moyen pondéré : {{ p.avg_cost | fcfa }} / {{ p.stock_unit }}</p>
+      {% if can_edit %}<label class="check"><input type="checkbox" name="available" value="1" {{ 'checked' if p.available }}> Disponible à la commande</label><div class="field"><label>Photo</label><input type="file" name="image" accept="image/*"></div><button class="btn">Enregistrer</button>{% endif %}
+    </form></div></div>
+  <div class="card"><div class="card-body"><h3>Prix</h3>
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="prices">
+      <div class="grid g3"><div class="field"><label>Direct</label><input name="direct" value="{{ p.direct_price }}" {{ 'disabled' if not can_edit }}></div><div class="field"><label>Transformateur</label><input name="transformer" value="{{ p.transformer_price }}" {{ 'disabled' if not can_edit }}></div><div class="field"><label>Revendeur</label><input name="reseller" value="{{ p.reseller_price }}" {{ 'disabled' if not can_edit }}></div></div>
+      {% if can_edit %}<div class="field"><label>Motif</label><input name="reason" required></div><button class="btn btn-outline">Mettre à jour (historisé)</button>{% endif %}</form>
+    <h4>Historique</h4><ul class="small">{% for h in history[:15] %}<li>{{ h.effective_at | dt }} — {{ h.category }} : {{ h.old_price | fcfa }} → {{ h.new_price | fcfa }} {% if h.reason %}({{ h.reason }}){% endif %}</li>{% endfor %}</ul></div></div>
+  <div class="card"><div class="card-body"><h3>Conditionnements d'achat</h3><ul>{% for k in packagings %}<li>{{ k.name }} = {{ k.factor | qty }} {{ p.stock_unit }}</li>{% else %}<li class="muted">Aucun.</li>{% endfor %}</ul>
+    {% if can_edit %}<form method="post" class="row" style="gap:.4rem">{{ csrf() }}<input type="hidden" name="action" value="packaging"><input name="name" placeholder="Sac 50 kg" required><input name="factor" placeholder="50" inputmode="decimal" required style="max-width:90px"><button class="btn btn-sm">Ajouter</button></form>{% endif %}</div></div>
+  <div class="card"><div class="card-body"><h3>Règles de conditionnement / transformation</h3><ul>{% for r in conversions %}<li>{{ r.from_quantity | qty }} {{ p.stock_unit }} → {{ r.to_quantity | qty }} × {{ r.to_product.name }} {% if r.note %}<span class="muted small">({{ r.note }})</span>{% endif %}</li>{% else %}<li class="muted">Aucune règle.</li>{% endfor %}</ul>
+    {% if can_edit %}<form method="post" class="form">{{ csrf() }}<input type="hidden" name="action" value="conversion"><div class="grid g3"><div class="field"><label>Quantité source</label><input name="from_quantity" required></div><div class="field"><label>Produit obtenu</label><select name="to_product_id">{% for o in products if o.id != p.id %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div><div class="field"><label>Quantité obtenue</label><input name="to_quantity" required></div></div><input name="note" placeholder="Note"><button class="btn btn-sm">Ajouter la règle</button></form>{% endif %}</div></div>
+</div>
+{% endblock %}

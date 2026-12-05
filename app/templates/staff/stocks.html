@@ -1,0 +1,13 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Stocks{% endblock %}
+{% block main %}
+{% call page_head('Stocks', 'Le stock ne change que par des mouvements tracés.') %}{% endcall %}
+{% if valuation %}<div class="grid g4">{% for k, v in valuation.items() %}{{ stat('Valeur ' ~ kinds.get(k, k), v | fcfa, 'fa-warehouse') }}{% endfor %}</div>{% endif %}
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Emplacements</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for l in locations %}<tr><td><a href="{{ url_for('staff.location_detail', location_id=l.id) }}">{{ l.name }}</a></td><td>{{ kinds.get(l.kind, l.kind) }}</td></tr>{% else %}<tr><td class="muted">Aucun emplacement dans votre périmètre.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Transferts</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>De</th><th>Vers</th><th>Date</th><th>État</th></tr></thead><tbody>
+  {% for t in transfers %}<tr><td><a href="{{ url_for('staff.transfer_detail', transfer_id=t.id) }}">{{ t.number }}</a></td><td>{{ t.source.name }}</td><td>{{ t.destination.name }}</td><td>{{ t.created_at | dt }}</td><td>{{ badge(t.status) }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Aucun transfert.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

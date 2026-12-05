@@ -1,0 +1,9 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Commandes{% endblock %}
+{% block main %}
+{% call page_head('Commandes') %}<form method="get"><select name="statut" data-autosubmit><option value="open" {{ 'selected' if current == 'open' }}>En cours</option>{% for k, v in statuses.items() %}<option value="{{ k }}" {{ 'selected' if current == k }}>{{ v }}</option>{% endfor %}</select></form>{% endcall %}
+<div class="card">{% if orders %}<div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Client</th><th>Point</th><th>Date</th><th class="right">Montant</th><th>État</th></tr></thead><tbody>
+  {% for o in orders %}<tr><td><a href="{{ url_for('staff.order_detail', order_id=o.id) }}">{{ o.number }}</a></td><td>{{ o.customer.display_name }}</td><td>{{ o.point.name }}</td><td>{{ o.created_at | dt }}</td><td class="right">{{ o.total | fcfa }}</td><td>{{ badge(o.status) }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-clipboard-list', 'Aucune commande.') }}{% endif %}</div>
+{% endblock %}

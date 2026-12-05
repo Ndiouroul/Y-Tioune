@@ -1,0 +1,27 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}{{ loc.name }}{% endblock %}
+{% block main %}
+{% call page_head(loc.name, 'Stock réel, réservé et disponible', url_for('staff.stocks')) %}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Quantité</th><th class="right">Réservé</th><th class="right">Disponible</th><th class="right">Valeur (coût moyen)</th></tr></thead><tbody>
+  {% for b in balances %}<tr><td>{{ b.product.name }}</td><td class="right">{{ b.quantity | qty }} {{ b.product.stock_unit }}</td><td class="right">{{ b.reserved | qty }}</td><td class="right">{{ b.available | qty }}</td><td class="right">{{ (b.quantity * b.product.avg_cost) | fcfa }}</td></tr>{% else %}<tr><td colspan="5" class="muted">Aucun stock.</td></tr>{% endfor %}
+</tbody></table></div></div>
+<div class="grid g2" style="margin-top:1.2rem">
+  <div class="card"><div class="card-body"><h3>Expédier (transfert)</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="ship">
+    <div class="field"><label>Destination</label><select name="destination_id">{% for d in destinations %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
+    {{ item_lines(products, rows=3) }}<input name="note" placeholder="Note"><button class="btn">Expédier</button></form></div></div>
+  <div class="stack">
+    <div class="card"><div class="card-body"><h3>Perte / casse / péremption</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="loss">
+      <div class="grid g3"><div class="field"><label>Produit</label><select name="product_id">{% for b in balances %}<option value="{{ b.product_id }}">{{ b.product.name }}</option>{% endfor %}</select></div><div class="field"><label>Quantité</label><input name="quantity" required></div>
+      <div class="field"><label>Type</label><select name="kind"><option value="loss">Perte</option><option value="breakage">Casse</option><option value="expired">Péremption</option></select></div></div>
+      <div class="field"><label>Motif</label><input name="reason" required></div><button class="btn btn-outline">Déclarer</button></form></div></div>
+    {% if rules %}<div class="card"><div class="card-body"><h3>Conditionnement</h3><form class="row" method="post" style="gap:.4rem">{{ csrf() }}<input type="hidden" name="action" value="condition">
+      <select name="rule_id">{% for r in rules %}<option value="{{ r.id }}">{{ r.from_quantity | qty }} {{ r.from_product.name }} → {{ r.to_quantity | qty }} {{ r.to_product.name }}</option>{% endfor %}</select><input name="runs" value="1" style="max-width:70px"><input name="reason" placeholder="Note"><button class="btn btn-sm">Exécuter</button></form></div></div>{% endif %}
+    <div class="card"><div class="card-body"><h3>Inventaire physique</h3><form class="row" method="post" style="gap:.4rem">{{ csrf() }}<input type="hidden" name="action" value="count"><input name="participants" placeholder="Équipe de comptage"><button class="btn btn-sm">Ouvrir un inventaire</button></form>
+      <ul class="small">{% for c in counts %}<li><a href="{{ url_for('staff.count_detail', count_id=c.id) }}">{{ c.number }}</a> — {{ c.created_at | dt }} {{ badge(c.status) }}</li>{% endfor %}</ul></div></div>
+  </div>
+</div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Derniers mouvements</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Type</th><th>Produit</th><th class="right">Qté</th><th>Sens</th><th>Motif / acteur</th></tr></thead><tbody>
+  {% for m in movements %}<tr><td>{{ m.created_at | dt }}</td><td>{{ kinds.get(m.kind, m.kind) }}</td><td>{{ m.product.name }}</td><td class="right">{{ m.quantity | qty }}</td><td>{{ 'Entrée' if m.destination_id == loc.id else 'Sortie' }}</td><td class="small">{{ m.reason }} {{ m.actor.display_name if m.actor }}</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% endblock %}

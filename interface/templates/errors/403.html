@@ -1,9 +1,0 @@
-{% extends "base.html" %}
-{% block title %}Accès refusé{% endblock %}
-{% block content %}
-<div class="card">
-    <h1>403 — Accès refusé</h1>
-    <p class="muted">Votre rôle ne permet pas d'accéder à cette page.</p>
-    <a class="btn" href="{{ url_for('dashboard') if current_user else url_for('login') }}">Retour</a>
-</div>
-{% endblock %}

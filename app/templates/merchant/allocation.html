@@ -1,0 +1,11 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}{{ alloc.number }}{% endblock %}
+{% block main %}
+{% call page_head('Mise à disposition ' ~ alloc.number, regimes[alloc.regime], url_for('merchant.home')) %}{{ badge(alloc.status) }}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Quantité</th><th class="right">Prix unitaire</th><th class="right">Valeur</th></tr></thead><tbody>
+  {% for l in alloc.lines %}<tr><td>{{ l.product.name }}</td><td class="right">{{ l.quantity | qty }} {{ l.product.stock_unit }}</td><td class="right">{{ l.unit_price | fcfa }}</td><td class="right">{{ (l.quantity * l.unit_price) | fcfa }}</td></tr>{% endfor %}
+</tbody><tfoot><tr><th colspan="3" class="right">Total</th><th class="right">{{ alloc.value | fcfa }}</th></tr></tfoot></table></div>
+{% if alloc.status == 'in_transit' %}<div class="card-foot"><p class="small">{% if alloc.regime == 'credit_sale' %}Régime A : à l'acceptation, ces marchandises vous sont vendues et vous devenez redevable de {{ alloc.value | fcfa }}.{% else %}Régime B : vous ne serez redevable que des quantités vendues, consommées ou perdues selon le contrat.{% endif %}</p>
+  <form method="post" data-confirm="Confirmer la réception complète ?">{{ csrf() }}<button class="btn btn-success">Confirmer la réception</button></form></div>{% endif %}</div>
+{% endblock %}

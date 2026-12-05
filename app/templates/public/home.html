@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Distribution de quartier{% endblock %}
+{% block body_class %}landing{% endblock %}
+{% block content %}
+
+{# ------------------------------------------------------------------ héros #}
+<section class="lp-hero">
+  <div class="lp-aurora" aria-hidden="true">
+    <span class="lp-blob b1"></span><span class="lp-blob b2"></span><span class="lp-blob b3"></span><span class="lp-blob b4"></span>
+  </div>
+  <div class="lp-sprinkles" aria-hidden="true">
+    <i class="fa-solid fa-bowl-rice s1"></i><i class="fa-solid fa-bottle-droplet s2"></i><i class="fa-solid fa-cubes-stacked s3"></i>
+    <i class="fa-solid fa-wheat-awn s4"></i><i class="fa-solid fa-egg s5"></i><i class="fa-solid fa-jar s6"></i>
+  </div>
+
+  <div class="container lp-hero-grid">
+    <div class="lp-hero-copy">
+      <span class="lp-pill lp-in" style="--d:0"><span class="lp-pulse"></span> Au plus près de votre quartier</span>
+      <h1 class="lp-in" style="--d:1">Les produits du quotidien,
+        <span class="lp-rotator" data-rotator>
+          <span class="lp-word is-on">au juste prix</span>
+          <span class="lp-word" aria-hidden="true">sans surprise</span>
+          <span class="lp-word" aria-hidden="true">en toute confiance</span>
+        </span>
+        à deux pas de chez vous.</h1>
+      <p class="lead lp-in" style="--d:2">Riz, huile, sucre, farine… Commandez en ligne ou directement au point de distribution,
+        payez par Wave, Orange Money ou en espèces, et retirez vos produits en toute confiance.</p>
+      <div class="row lp-cta lp-in" style="--d:3">
+        <a class="btn btn-lg lp-btn-sun" href="{{ url_for('auth.login') }}"><i class="fa-solid fa-right-to-bracket"></i> Accéder à mon compte</a>
+        <a class="btn btn-lg btn-light" href="{{ url_for('public.catalog') }}"><i class="fa-solid fa-basket-shopping"></i> Voir les produits</a>
+      </div>
+      <ul class="lp-trust lp-in" style="--d:4">
+        <li><i class="fa-solid fa-shield-halved c-green"></i> Prix fixés et affichés</li>
+        <li><i class="fa-solid fa-mobile-screen c-sky"></i> Wave &amp; Orange Money</li>
+        <li><i class="fa-solid fa-file-invoice c-sun"></i> Facture à chaque achat</li>
+      </ul>
+    </div>
+
+    <div class="lp-hero-visual lp-in" style="--d:2" aria-hidden="true" data-parallax>
+      <div class="lp-mock">
+        <div class="lp-mock-head">
+          <div><span class="lp-mock-label">Commande</span><strong>CMD-2026-000128</strong></div>
+          <span class="badge green"><i class="fa-solid fa-check"></i> Prête au point</span>
+        </div>
+        <ul class="lp-mock-lines">
+          <li><span class="lp-ico t-orange"><i class="fa-solid fa-bowl-rice"></i></span><div><strong>Riz brisé</strong><small>25 kg</small></div><b>11 250 F</b></li>
+          <li><span class="lp-ico t-sun"><i class="fa-solid fa-bottle-droplet"></i></span><div><strong>Huile végétale</strong><small>5 l</small></div><b>6 500 F</b></li>
+          <li><span class="lp-ico t-pink"><i class="fa-solid fa-cubes-stacked"></i></span><div><strong>Sucre en morceaux</strong><small>2 kg</small></div><b>1 600 F</b></li>
+        </ul>
+        <div class="lp-mock-total"><span>Total</span><strong>19 350 FCFA</strong></div>
+        <ol class="lp-mock-steps">
+          <li><i class="fa-solid fa-circle-check"></i> Validée</li>
+          <li><i class="fa-solid fa-circle-check"></i> Livrée au point</li>
+          <li><i class="fa-solid fa-circle-check"></i> Payée (Wave)</li>
+          <li class="last"><i class="fa-solid fa-store"></i> À retirer</li>
+        </ol>
+      </div>
+      <div class="lp-float lp-float-a"><i class="fa-solid fa-mobile-screen-button"></i><div><small>Paiement reçu</small><strong>Wave · 19 350 F</strong></div></div>
+      <div class="lp-float lp-float-b"><i class="fa-solid fa-qrcode"></i><div><small>Produit vérifié</small><strong>Prix officiel</strong></div></div>
+      <div class="lp-float lp-float-c"><i class="fa-solid fa-star"></i><div><small>Économie</small><strong>−12 % ce mois</strong></div></div>
+    </div>
+  </div>
+
+  {% if stats.points or stats.products %}
+  <div class="container">
+    <div class="lp-stats lp-in" style="--d:5">
+      <div class="c-sun"><i class="fa-solid fa-store"></i><strong data-count="{{ stats.points }}">{{ stats.points }}</strong><span>point{{ 's' if stats.points != 1 }} de distribution</span></div>
+      <div class="c-pink"><i class="fa-solid fa-map-location-dot"></i><strong data-count="{{ stats.quartiers }}">{{ stats.quartiers }}</strong><span>quartier{{ 's' if stats.quartiers != 1 }} desservi{{ 's' if stats.quartiers != 1 }}</span></div>
+      <div class="c-green"><i class="fa-solid fa-basket-shopping"></i><strong data-count="{{ stats.products }}">{{ stats.products }}</strong><span>produit{{ 's' if stats.products != 1 }} au catalogue</span></div>
+      <div class="c-sky"><i class="fa-solid fa-wallet"></i><strong data-count="3">3</strong><span>moyens de paiement</span></div>
+    </div>
+  </div>
+  {% endif %}
+  <svg class="lp-wave" viewBox="0 0 1440 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0,40 C240,90 480,0 720,30 C960,60 1200,10 1440,45 L1440,90 L0,90 Z"/></svg>
+</section>
+
+{# ------------------------------------------------------------------ bandeau défilant #}
+<div class="lp-marquee" aria-hidden="true">
+  <div class="lp-marquee-track">
+    {% for _ in range(2) %}
+    <span><i class="fa-solid fa-bowl-rice"></i> Riz</span><span><i class="fa-solid fa-bottle-droplet"></i> Huile</span>
+    <span><i class="fa-solid fa-cubes-stacked"></i> Sucre</span><span><i class="fa-solid fa-wheat-awn"></i> Farine</span>
+    <span><i class="fa-solid fa-mobile-screen"></i> Wave</span><span><i class="fa-solid fa-sim-card"></i> Orange Money</span>
+    <span><i class="fa-solid fa-money-bill-wave"></i> Espèces</span><span><i class="fa-solid fa-receipt"></i> Facture</span>
+    <span><i class="fa-solid fa-qrcode"></i> Prix vérifiable</span><span><i class="fa-solid fa-location-dot"></i> Près de chez vous</span>
+    {% endfor %}
+  </div>
+</div>
+
+{# ------------------------------------------------------------- fonctionnement #}
+<section class="lp-section">
+  <div class="container">
+    <div class="lp-head" data-reveal>
+      <span class="eyebrow lp-eyebrow">Comment ça marche</span>
+      <h2>Simple, rapide et <span class="lp-grad">transparent</span></h2>
+      <p class="muted">Quatre étapes, du choix des produits jusqu'au retrait.</p>
+    </div>
+    <ol class="lp-steps">
+      <li class="t-orange" data-reveal style="--d:0"><span class="lp-num">1</span><i class="fa-solid fa-basket-shopping"></i><h3>Choisissez</h3><p>Parcourez le catalogue en ligne ou demandez au responsable de votre point.</p></li>
+      <li class="t-pink" data-reveal style="--d:1"><span class="lp-num">2</span><i class="fa-solid fa-clipboard-check"></i><h3>Commandez</h3><p>Votre commande est vérifiée et les produits sont réservés pour vous.</p></li>
+      <li class="t-violet" data-reveal style="--d:2"><span class="lp-num">3</span><i class="fa-solid fa-truck-fast"></i><h3>Nous livrons au point</h3><p>Les produits arrivent au point de votre quartier ; vous êtes notifié.</p></li>
+      <li class="t-green" data-reveal style="--d:3"><span class="lp-num">4</span><i class="fa-solid fa-hand-holding-heart"></i><h3>Payez et retirez</h3><p>Espèces, Wave ou Orange Money : vous repartez avec vos produits et votre facture.</p></li>
+    </ol>
+  </div>
+</section>
+
+{# ------------------------------------------------------------------ profils #}
+<section class="lp-section lp-tint">
+  <div class="container">
+    <div class="lp-head" data-reveal>
+      <span class="eyebrow lp-eyebrow">Pour qui ?</span>
+      <h2>Un tarif adapté à <span class="lp-grad">chaque profil</span></h2>
+      <p class="muted">Le prix appliqué est calculé automatiquement selon votre catégorie.</p>
+    </div>
+    <div class="grid g3 lp-profiles">
+      <article class="lp-profile t-orange" data-reveal style="--d:0">
+        <span class="lp-profile-ico"><i class="fa-solid fa-house-chimney-user"></i></span>
+        <h3>Familles &amp; particuliers</h3>
+        <p>Les produits de base à prix contrôlé, retirés près de chez vous.</p>
+        <ul class="lp-checks"><li>Commande en ligne ou au point</li><li>Crédit progressif de 5 000 à 150 000 FCFA</li><li>Historique et factures dans votre espace</li></ul>
+      </article>
+      <article class="lp-profile featured" data-reveal style="--d:1">
+        <span class="lp-ribbon">Le plus demandé</span>
+        <span class="lp-profile-ico"><i class="fa-solid fa-store"></i></span>
+        <h3>Revendeurs</h3>
+        <p>Boutiquiers et commerçants : approvisionnez-vous au tarif revendeur.</p>
+        <ul class="lp-checks"><li>Mise à disposition de marchandises</li><li>Plafond évolutif selon la ponctualité</li><li>Suivi du stock et des ventes déclarées</li></ul>
+      </article>
+      <article class="lp-profile t-green" data-reveal style="--d:2">
+        <span class="lp-profile-ico"><i class="fa-solid fa-industry"></i></span>
+        <h3>Transformateurs</h3>
+        <p>Restauratrices, boulangers, artisans : un tarif pensé pour votre production.</p>
+        <ul class="lp-checks"><li>Tarif transformateur dédié</li><li>Déclaration de consommation simple</li><li>Conditions négociées avec votre quartier</li></ul>
+      </article>
+    </div>
+  </div>
+</section>
+
+{# ----------------------------------------------------------------- produits #}
+{% if products %}
+<section class="lp-section">
+  <div class="container">
+    <div class="lp-head row between" data-reveal>
+      <div><span class="eyebrow lp-eyebrow">Catalogue</span><h2>Produits <span class="lp-grad">disponibles</span></h2></div>
+      <a class="btn btn-outline lp-btn-arrow" href="{{ url_for('public.catalog') }}">Voir tout le catalogue <i class="fa-solid fa-arrow-right"></i></a>
+    </div>
+    <div class="grid g4">
+      {% set tints = ['t-orange', 't-pink', 't-violet', 't-green', 't-sun', 't-sky'] %}
+      {% for p in products %}
+      <a class="card p-card lp-product {{ tints[loop.index0 % 6] }}" href="{{ url_for('public.product', qr_token=p.qr_token) }}" data-reveal style="--d:{{ loop.index0 % 4 }}">
+        <div class="img">{% if p.image %}<img src="{{ p.image | media }}" alt="{{ p.name }}" loading="lazy">{% else %}<span class="lp-noimg"><i class="fa-solid fa-box-open"></i></span>{% endif %}</div>
+        <div class="body">
+          <span class="name">{{ p.name }}</span>
+          <span class="row between"><span class="price">{{ p.direct_price | fcfa }}</span><small class="muted">/ {{ p.sale_unit }}</small></span>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{# --------------------------------------------------------------- engagements #}
+<section class="lp-section">
+  <div class="container lp-commit">
+    <div data-reveal>
+      <span class="eyebrow lp-eyebrow">Nos engagements</span>
+      <h2>La confiance, <span class="lp-grad">à chaque étape</span></h2>
+      <p class="muted">Chaque produit, chaque paiement et chaque mouvement de stock est enregistré et vérifiable.</p>
+      <a class="btn lp-btn-grad" href="{{ url_for('public.scanner') }}"><i class="fa-solid fa-qrcode"></i> Vérifier un prix avec le QR code</a>
+    </div>
+    <div class="grid g2">
+      <div class="lp-feature t-orange" data-reveal style="--d:0"><i class="fa-solid fa-tags"></i><h3>Prix officiels</h3><p>Le prix est fixé par Y-Thioune et visible sur chaque étiquette QR.</p></div>
+      <div class="lp-feature t-violet" data-reveal style="--d:1"><i class="fa-solid fa-lock"></i><h3>Paiements sécurisés</h3><p>Les paiements mobiles sont confirmés avant la remise des produits.</p></div>
+      <div class="lp-feature t-sky" data-reveal style="--d:2"><i class="fa-solid fa-receipt"></i><h3>Facture systématique</h3><p>Reçue par email ou WhatsApp, consultable à tout moment.</p></div>
+      <div class="lp-feature t-pink" data-reveal style="--d:3"><i class="fa-solid fa-people-group"></i><h3>Équipes de proximité</h3><p>Agents de terrain et responsables de point qui connaissent votre quartier.</p></div>
+    </div>
+  </div>
+</section>
+
+{# -------------------------------------------------------------------- zones #}
+{% if zones %}
+<section class="lp-section">
+  <div class="container">
+    <div class="lp-head" data-reveal><span class="eyebrow lp-eyebrow">Zones desservies</span><h2>Déjà présents <span class="lp-grad">près de chez vous</span></h2></div>
+    <ul class="lp-zones">
+      {% set ztints = ['t-orange', 't-pink', 't-violet', 't-green', 't-sun', 't-sky'] %}
+      {% for q in zones %}<li class="{{ ztints[loop.index0 % 6] }}" data-reveal style="--d:{{ loop.index0 % 6 }}"><i class="fa-solid fa-location-dot"></i> {{ q.name }} <small>{{ q.commune.name }}</small></li>{% endfor %}
+    </ul>
+  </div>
+</section>
+{% endif %}
+
+{# ---------------------------------------------------------------------- CTA #}
+<section class="lp-section">
+  <div class="container">
+    <div class="lp-band" data-reveal>
+      <div>
+        <h2>Pas encore de compte ?</h2>
+        <p>Les comptes sont ouverts par nos agents de terrain : rendez-vous au point de distribution de votre quartier,
+          vous recevrez votre lien d'activation par email.</p>
+      </div>
+      <div class="row">
+        <a class="btn btn-lg lp-btn-sun" href="{{ url_for('auth.login') }}">Se connecter</a>
+        <a class="btn btn-lg btn-light" href="{{ url_for('auth.forgot') }}">Mot de passe oublié</a>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

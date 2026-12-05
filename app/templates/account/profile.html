@@ -1,0 +1,40 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Profil & sécurité{% endblock %}
+{% block main %}
+{% call page_head('Profil & sécurité', 'État du compte : ' ~ states[current_user.state]) %}{% endcall %}
+{% if current_user.state != 'active' %}<div class="notice warn" style="margin-bottom:1rem"><i class="fa-solid fa-circle-info"></i> Pour rendre votre compte opérationnel : renseignez prénom, nom et téléphone, puis validez le code reçu par SMS.</div>{% endif %}
+<div class="grid g2">
+  <div class="card"><div class="card-body">
+    <h3>Informations</h3>
+    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="profile">
+      <div class="grid g2"><div class="field"><label>Prénom</label><input name="first_name" value="{{ current_user.first_name }}" required></div>
+      <div class="field"><label>Nom</label><input name="last_name" value="{{ current_user.last_name }}" required></div></div>
+      <div class="field"><label>Téléphone</label><input name="phone" value="{{ current_user.phone }}" inputmode="tel" required>
+        <small class="muted">{% if current_user.phone_verified_at %}<i class="fa-solid fa-circle-check" style="color:var(--green)"></i> Vérifié{% else %}Non vérifié{% endif %}</small></div>
+      <div class="field"><label>Adresse</label><input name="address" value="{{ current_user.address }}"></div>
+      <div class="field"><label>Email</label><input value="{{ current_user.email }}" disabled></div>
+      <button class="btn" type="submit">Enregistrer</button>
+    </form>
+  </div></div>
+  <div class="stack">
+    {% if current_user.phone and not current_user.phone_verified_at %}
+    <div class="card"><div class="card-body"><h3>Vérifier mon téléphone</h3>
+      <form method="post" class="row" style="gap:.5rem">{{ csrf() }}<input type="hidden" name="action" value="send_code"><button class="btn btn-outline" type="submit">Recevoir un code par SMS</button></form>
+      <form method="post" class="row" style="gap:.5rem;margin-top:.8rem">{{ csrf() }}<input type="hidden" name="action" value="verify">
+        <input name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="Code à 6 chiffres" required autocomplete="one-time-code"><button class="btn" type="submit">Valider</button></form>
+    </div></div>
+    {% endif %}
+    <div class="card"><div class="card-body"><h3>Mot de passe</h3>
+      <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="password">
+        <div class="field"><label>Mot de passe actuel</label><input type="password" name="current" required autocomplete="current-password"></div>
+        <div class="field"><label>Nouveau</label><input type="password" name="password" minlength="8" required autocomplete="new-password"></div>
+        <div class="field"><label>Confirmation</label><input type="password" name="password2" minlength="8" required autocomplete="new-password"></div>
+        <button class="btn btn-outline" type="submit">Modifier</button></form>
+    </div></div>
+    {% if affiliations %}<div class="card"><div class="card-body"><h3>Points de rattachement</h3>
+      <ul class="stack small">{% for a in affiliations %}<li>{{ a.point.name }} — depuis le {{ a.started_at | dt('%d/%m/%Y') }}{% if not a.active %} (jusqu'au {{ a.ended_at | dt('%d/%m/%Y') }}){% else %} {{ badge('active') }}{% endif %}</li>{% endfor %}</ul>
+    </div></div>{% endif %}
+  </div>
+</div>
+{% endblock %}

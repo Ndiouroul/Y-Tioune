@@ -1,0 +1,22 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}{{ point.name }}{% endblock %}
+{% block main %}
+{% call page_head(point.name, point.code ~ ' · Quartier ' ~ point.quartier.name, url_for('staff.home')) %}
+  <a class="btn" href="{{ url_for('staff.pos', point_id=point.id) }}">Vente</a><a class="btn btn-outline" href="{{ url_for('staff.location_detail', location_id=loc.id) }}">Stock</a>
+{% endcall %}
+<div class="grid g2">
+  <div class="card"><div class="card-body"><h3>Informations</h3>
+    <form class="form" method="post">{{ csrf() }}
+      <div class="field"><label>Nom</label><input name="name" value="{{ point.name }}" {{ 'disabled' if not can_edit }}></div>
+      <div class="field"><label>Adresse</label><input name="address" value="{{ point.address }}" {{ 'disabled' if not can_edit }}></div>
+      <div class="grid g3"><div class="field"><label>Téléphone</label><input name="phone" value="{{ point.phone }}" {{ 'disabled' if not can_edit }}></div>
+      <div class="field"><label>Compte Wave</label><input name="wave_account" value="{{ point.wave_account }}" {{ 'disabled' if not can_edit }}></div>
+      <div class="field"><label>Compte Orange Money</label><input name="orange_money_account" value="{{ point.orange_money_account }}" {{ 'disabled' if not can_edit }}></div></div>
+      {% if can_edit %}<label class="check"><input type="checkbox" name="active" value="1" {{ 'checked' if point.active }}> Point actif</label><input type="hidden" name="active" value="0">
+      <button class="btn" type="submit">Enregistrer</button>{% endif %}
+    </form></div></div>
+  <div class="card"><div class="card-body"><h3>Responsables</h3><ul>{% for m in managers %}<li>{{ m.display_name }}</li>{% else %}<li class="muted">Aucun responsable actif.</li>{% endfor %}</ul>
+    <h3>Stock disponible</h3><ul class="small">{% for b in balances %}<li>{{ b.product.name }} : {{ b.available | qty }} {{ b.product.stock_unit }}</li>{% else %}<li class="muted">Aucun stock au point.</li>{% endfor %}</ul></div></div>
+</div>
+{% endblock %}

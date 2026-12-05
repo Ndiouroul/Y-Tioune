@@ -1,0 +1,24 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Commerçants{% endblock %}
+{% block main %}
+{% call page_head('Commerçants partenaires', 'Revendeurs directs et transformateurs : conditions négociées individuellement.') %}{% endcall %}
+{% if requests %}<div class="card" style="margin-bottom:1.2rem"><div class="card-head"><h3>Demandes de marchandises en attente</h3></div><ul class="card-body">{% for r in requests %}<li><a href="{{ url_for('staff.merchant_detail', merchant_id=r.merchant_id) }}">{{ r.merchant.business_name }}</a> — {{ r.items | map(attribute='name') | join(', ') }} <span class="muted small">{{ r.created_at | dt }}</span></li>{% endfor %}</ul></div>{% endif %}
+{% if can_recruit %}<details class="card" style="margin-bottom:1.2rem"><summary class="card-head" style="cursor:pointer"><h3><i class="fa-solid fa-plus"></i> Recruter un commerçant</h3></summary><div class="card-body">
+  <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+    <div class="grid g3"><div class="field"><label>Nom commercial</label><input name="business_name" required></div><div class="field"><label>Email du commerçant</label><input name="email" type="email" required></div>
+    <div class="field"><label>Type</label><select name="kind">{% for k, v in kinds.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Activité</label><input name="activity"></div><div class="field"><label>Adresse</label><input name="address"></div>
+    <div class="field"><label>Quartier</label><select name="quartier_id">{% for id, name in quartiers %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Point de contact</label><select name="contact_point_id"><option value="">—</option>{% for id, name in points %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Régime</label><select name="regime">{% for k, v in regimes.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Valeur initiale négociée (FCFA)</label><input name="initial_amount" required inputmode="decimal"></div>
+    <div class="field"><label>Délai de règlement (jours)</label><input name="payment_terms_days" value="15" inputmode="numeric"></div>
+    <div class="field"><label>Pertes à la charge de</label><select name="loss_policy"><option value="merchant">Commerçant</option><option value="company">Y-Thioune</option></select></div>
+    <div class="field"><label>Contrat signé</label><input type="file" name="contract"></div></div>
+    <div class="field"><label>Conditions particulières</label><textarea name="conditions" rows="2"></textarea></div>
+    <button class="btn">Enregistrer et envoyer l'activation</button></form></div></details>{% endif %}
+<div class="card">{% if items %}<div class="table-wrap"><table class="table"><thead><tr><th>Commerçant</th><th>Type</th><th>Quartier</th><th class="right">Plafond</th><th>Série</th><th>État</th></tr></thead><tbody>
+  {% for m in items %}<tr><td><a href="{{ url_for('staff.merchant_detail', merchant_id=m.id) }}">{{ m.business_name }}</a></td><td>{{ kinds[m.kind] }}</td><td>{{ m.quartier.name }}</td><td class="right">{{ m.current_limit | fcfa }}</td><td>{{ m.on_time_streak }}/3</td><td>{{ badge(m.status) }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-handshake', 'Aucun commerçant.') }}{% endif %}</div>
+{% endblock %}

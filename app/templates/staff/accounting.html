@@ -1,0 +1,20 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Comptabilité{% endblock %}
+{% block main %}
+{% call page_head('Comptabilité', 'Service comptable indépendant — période du ' ~ d.period.start ~ ' au ' ~ d.period.end) %}<a class="btn btn-outline" href="{{ url_for('staff.journal') }}">Journal</a><a class="btn btn-outline" href="{{ url_for('staff.controls') }}">Contrôles{% if d.open_anomalies %} <span class="badge red">{{ d.open_anomalies }}</span>{% endif %}</a>{% endcall %}
+<form class="card card-body row" method="get" style="gap:.4rem;margin-bottom:1rem">
+  <label>Du <input type="date" name="start" value="{{ args.get('start', d.period.start) }}"></label><label>au <input type="date" name="end" value="{{ args.get('end', d.period.end) }}"></label>
+  <select name="department_id"><option value="">Tous départements</option>{% for id, n in scopes.department %}<option value="{{ id }}" {{ 'selected' if filters.get('department_id') == id }}>{{ n }}</option>{% endfor %}</select>
+  <select name="quartier_id"><option value="">Tous quartiers</option>{% for id, n in scopes.quartier %}<option value="{{ id }}" {{ 'selected' if filters.get('quartier_id') == id }}>{{ n }}</option>{% endfor %}</select>
+  <select name="point_id"><option value="">Tous points</option>{% for id, n in scopes.point %}<option value="{{ id }}" {{ 'selected' if filters.get('point_id') == id }}>{{ n }}</option>{% endfor %}</select>
+  <button class="btn btn-sm">Filtrer</button></form>
+<div class="grid g4">{{ stat('Chiffre d\'affaires', d.revenue | fcfa, 'fa-arrow-trend-up') }}{{ stat('Coût des ventes', d.cogs | fcfa, 'fa-boxes-stacked') }}{{ stat('Marge brute', d.gross_margin | fcfa, 'fa-scale-balanced') }}{{ stat('Résultat net', d.net_result | fcfa, 'fa-sack-dollar', 'pertes ' ~ (d.losses | fcfa) ~ ' · charges ' ~ (d.expenses | fcfa)) }}</div>
+<div class="grid g3" style="margin-top:1.2rem">
+  <div class="card"><div class="card-head"><h3>Stocks valorisés</h3></div><div class="card-body"><div class="kv"><span>Dépôts centraux</span><strong>{{ d.stock.central | fcfa }}</strong></div><div class="kv"><span>Points</span><strong>{{ d.stock.point | fcfa }}</strong></div><div class="kv"><span>Consignation</span><strong>{{ d.stock.merchant | fcfa }}</strong></div><div class="kv"><span>Transit</span><strong>{{ d.stock.transit | fcfa }}</strong></div><div class="kv"><span>Total</span><strong>{{ d.stock_total | fcfa }}</strong></div></div></div>
+  <div class="card"><div class="card-head"><h3>Trésorerie</h3></div><div class="card-body">{% for k, v in d.treasury.items() %}<div class="kv"><span>{{ v[0] }}</span><strong>{{ v[1] | fcfa }}</strong></div>{% endfor %}</div></div>
+  <div class="card"><div class="card-head"><h3>Créances & dettes</h3></div><div class="card-body"><div class="kv"><span>Clients</span><strong>{{ d.receivables['411'] | fcfa }}</strong></div><div class="kv"><span>Commerçants</span><strong>{{ d.receivables['4111'] | fcfa }}</strong></div><div class="kv"><span>Prêts clients</span><strong>{{ d.receivables['4112'] | fcfa }}</strong></div><div class="kv"><span>Fournisseurs (dû)</span><strong>{{ d.payables['401'] | fcfa }}</strong></div><div class="kv"><span>Avances à justifier</span><strong>{{ d.advances | fcfa }}</strong></div><div class="kv"><span>Écarts de caisse</span><strong>{{ d.cash_gaps | fcfa }}</strong></div></div></div>
+</div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Ventes par jour</h3></div><div class="card-body bars">{% set mx = (d.days | map(attribute=1) | map('float') | max) if d.days else 0 %}
+  {% for day, v in d.days %}<div title="{{ day }} : {{ v | fcfa }}" style="height:{{ ((v | float) / mx * 100) if mx else 0 }}%"></div>{% endfor %}</div></div>
+{% endblock %}

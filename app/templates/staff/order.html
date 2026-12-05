@@ -1,0 +1,36 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Commande {{ order.number }}{% endblock %}
+{% block main %}
+{% call page_head('Commande ' ~ order.number, order.customer.display_name ~ ' · ' ~ order.point.name ~ ' · catégorie ' ~ order.category, url_for('staff.orders_list')) %}{{ badge(order.status) }}{% endcall %}
+<div class="grid g2">
+  <div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">Qté</th><th class="right">Prix figé</th><th class="right">Montant</th>{% if order.status in ('submitted','pending_review') %}<th>Ajuster</th>{% endif %}</tr></thead><tbody>
+    {% for l in order.lines %}<tr><td>{{ l.name }}</td><td class="right">{{ l.quantity | qty }}</td><td class="right">{{ l.unit_price | fcfa }}</td><td class="right">{{ l.line_total | fcfa }}</td>
+      {% if order.status in ('submitted','pending_review') %}<td><form method="post" class="row" style="gap:.2rem">{{ csrf() }}<input type="hidden" name="action" value="adjust"><input type="hidden" name="line_id" value="{{ l.id }}"><input name="quantity" value="{{ l.quantity | qty }}" style="max-width:70px"><input name="note" placeholder="Motif" style="max-width:120px"><button class="btn btn-sm btn-outline">OK</button></form></td>{% endif %}</tr>{% endfor %}
+  </tbody><tfoot><tr><th colspan="3" class="right">Total</th><th class="right">{{ order.total | fcfa }}</th></tr></tfoot></table></div>
+  {% if order.note %}<div class="card-foot small">Note du client : {{ order.note }}</div>{% endif %}</div>
+  <div class="stack">
+    <div class="card"><div class="card-body"><h3>Actions</h3>
+      {% if order.status in ('submitted','pending_review') %}
+        <form method="post" class="stack">{{ csrf() }}<input name="note" placeholder="Note / motif (obligatoire en cas de refus)">
+          <div class="row"><button class="btn btn-success" name="action" value="approve">Valider (réserve le stock général)</button>{% if order.status == 'submitted' %}<button class="btn btn-outline" name="action" value="review">Mettre en examen</button>{% endif %}<button class="btn btn-danger" name="action" value="reject">Refuser</button></div></form>
+      {% elif order.status == 'approved' %}<form method="post">{{ csrf() }}<button class="btn" name="action" value="prepare">Démarrer la préparation</button></form>
+      {% elif order.status == 'preparing' %}<form method="post">{{ csrf() }}<button class="btn" name="action" value="ready">Prête à expédier</button></form>
+      {% elif order.status == 'ready_for_dispatch' %}<form method="post">{{ csrf() }}<button class="btn" name="action" value="dispatch">Expédier vers le point</button></form>
+      {% elif order.status == 'in_transit' %}<form method="post">{{ csrf() }}<button class="btn" name="action" value="receive">Confirmer la réception au point</button></form>
+      {% elif order.status == 'awaiting_payment' %}
+        <form method="post" class="form" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="pay">
+          <div class="grid g2"><div class="field"><label>Moyen de paiement</label><select name="method">{% for k, v in methods.items() if k != 'gpu_wallet' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+          <div class="field"><label>Réf. transaction (Wave / OM)</label><input name="transaction_ref"></div><div class="field"><label>Preuve (capture)</label><input type="file" name="proof"></div>
+          <div class="field"><label>Durée du prêt (crédit, ≤ 45 j)</label><input name="loan_days" inputmode="numeric" placeholder="45"></div></div>
+          <p class="small muted">Wave / Orange Money : le paiement reste « en vérification » jusqu'à la confirmation du prestataire ou d'un responsable habilité.</p>
+          <button class="btn">Enregistrer le paiement</button></form>
+      {% elif order.status == 'ready_for_pickup' %}<form method="post" data-confirm="Confirmer la remise des produits au client ?">{{ csrf() }}<button class="btn btn-success" name="action" value="hand_over">Remettre au client</button></form>{% endif %}
+      {% if 'cancelled' in transitions %}<form method="post" class="row" style="gap:.3rem;margin-top:.8rem" data-confirm="Annuler la commande ?">{{ csrf() }}<input type="hidden" name="action" value="cancel"><input name="reason" placeholder="Motif" required><button class="btn btn-sm btn-danger">Annuler</button></form>{% endif %}
+      {% if 'refunded' in transitions %}<form method="post" class="row" style="gap:.3rem;margin-top:.8rem" data-confirm="Rembourser le client ?">{{ csrf() }}<input type="hidden" name="action" value="refund"><input name="reason" placeholder="Motif" required><button class="btn btn-sm btn-danger">Rembourser</button></form>{% endif %}
+    </div></div>
+    <div class="card"><div class="card-body"><h3>Paiements</h3><ul class="small">{% for p in payments %}<li>{{ p.reference }} — {{ methods[p.method] }} {{ p.amount | fcfa }} {{ badge(p.status) }}{% if p.transaction_ref %} · réf. {{ p.transaction_ref }}{% endif %}</li>{% else %}<li class="muted">Aucun paiement.</li>{% endfor %}</ul>
+      <h3>Historique</h3><ul class="timeline">{% for h in order.history %}<li><strong>{{ statuses.get(h.new_status, h.new_status) }}</strong> <span class="muted small">{{ h.created_at | dt }} · {{ h.actor.display_name if h.actor else 'système' }}</span>{% if h.note %}<div class="small muted">{{ h.note }}</div>{% endif %}</li>{% endfor %}</ul></div></div>
+  </div>
+</div>
+{% endblock %}

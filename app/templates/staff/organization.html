@@ -1,0 +1,24 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Organisation{% endblock %}
+{% block main %}
+{% call page_head('Organisation territoriale', 'Département → commune → quartier → point de distribution') %}{% endcall %}
+{% if has_any('owner') %}<form method="post" class="row card card-body" style="gap:.5rem;margin-bottom:1rem">{{ csrf() }}<input type="hidden" name="kind" value="department"><input name="name" placeholder="Nouveau département" required class="grow"><button class="btn" type="submit">Créer</button></form>{% endif %}
+{% for d in departments %}
+<div class="card" style="margin-bottom:1rem"><div class="card-head"><h3><i class="fa-solid fa-map"></i> {{ d.name }} <small class="muted">{{ d.code }}</small></h3></div><div class="card-body">
+  {% for c in d.communes %}
+    <h4 style="margin:.6rem 0 .3rem"><i class="fa-solid fa-city"></i> {{ c.name }}</h4>
+    <div style="padding-left:1.2rem">
+    {% for q in c.quartiers %}
+      <div style="margin:.4rem 0"><strong><i class="fa-solid fa-house-chimney"></i> {{ q.name }}</strong>
+        <ul class="small" style="margin:.2rem 0 .4rem">{% for p in q.points %}<li><a href="{{ url_for('staff.point_detail', point_id=p.id) }}">{{ p.name }}</a> <span class="muted">{{ p.code }}</span> {{ badge('active' if p.active else 'disabled') }}</li>{% endfor %}</ul>
+        <form method="post" class="row" style="gap:.4rem">{{ csrf() }}<input type="hidden" name="kind" value="point"><input type="hidden" name="parent_id" value="{{ q.id }}"><input name="name" placeholder="Nouveau point" required><input name="address" placeholder="Adresse"><input name="wave_account" placeholder="Compte Wave"><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+      </div>
+    {% endfor %}
+    <form method="post" class="row" style="gap:.4rem;margin:.4rem 0">{{ csrf() }}<input type="hidden" name="kind" value="quartier"><input type="hidden" name="parent_id" value="{{ c.id }}"><input name="name" placeholder="Nouveau quartier" required><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+    </div>
+  {% endfor %}
+  <form method="post" class="row" style="gap:.4rem;margin-top:.6rem">{{ csrf() }}<input type="hidden" name="kind" value="commune"><input type="hidden" name="parent_id" value="{{ d.id }}"><input name="name" placeholder="Nouvelle commune" required><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+</div></div>
+{% else %}{{ empty('fa-sitemap', 'Aucun département.') }}{% endfor %}
+{% endblock %}

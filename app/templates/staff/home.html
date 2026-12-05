@@ -1,0 +1,18 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Gestion{% endblock %}
+{% block main %}
+{% call page_head('Tableau de bord', roles | map(attribute=1) | join(' · ')) %}<a class="btn btn-outline" href="{{ url_for('staff.scan') }}"><i class="fa-solid fa-qrcode"></i> Scanner</a>{% endcall %}
+<div class="grid g3">
+  <a href="{{ url_for('staff.orders_list') }}">{{ stat('Commandes en cours', counts.orders, 'fa-clipboard-list') }}</a>
+  <a href="{{ url_for('staff.payments_list', statut='under_review') }}">{{ stat('Paiements à vérifier', counts.payments, 'fa-mobile-screen') }}</a>
+  <a href="{{ url_for('staff.cash_list') }}">{{ stat('Caisses à traiter', counts.cash, 'fa-vault') }}</a>
+  <a href="{{ url_for('staff.actors') }}">{{ stat('Rôles à valider', counts.roles, 'fa-user-check') }}</a>
+  <a href="{{ url_for('staff.merchants_list') }}">{{ stat('Demandes commerçants', counts.requests, 'fa-handshake') }}</a>
+  <a href="{{ url_for('staff.credit_page') }}">{{ stat('Demandes de crédit', counts.credit, 'fa-hand-holding-dollar') }}</a>
+</div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Mes points de distribution</h3></div>
+  {% if points %}<div class="table-wrap"><table class="table"><tbody>{% for p in points %}<tr><td><a href="{{ url_for('staff.point_detail', point_id=p.id) }}">{{ p.name }}</a> <span class="muted small">{{ p.code }}</span></td><td>{{ p.quartier.name }}</td>
+    <td class="right"><a class="btn btn-sm" href="{{ url_for('staff.pos', point_id=p.id) }}"><i class="fa-solid fa-cash-register"></i> Vente</a> <a class="btn btn-sm btn-outline" href="{{ url_for('staff.cash_day', point_id=p.id) }}"><i class="fa-solid fa-vault"></i> Caisse du jour</a></td></tr>{% endfor %}</tbody></table></div>
+  {% else %}{{ empty('fa-location-dot', 'Aucun point dans votre périmètre.') }}{% endif %}</div>
+{% endblock %}
