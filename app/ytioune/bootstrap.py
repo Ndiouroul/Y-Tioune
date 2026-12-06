@@ -110,7 +110,8 @@ def _seaweed():
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    from .socle import observability
+    observability.configure_logging("y-tioune-bootstrap")
     strict = os.getenv("BOOTSTRAP_STRICT", "true").lower() in ("1", "true", "yes")
     app = _operations()
     log.info("Schéma opérationnel : prêt")

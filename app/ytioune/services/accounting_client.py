@@ -35,7 +35,7 @@ def sync():
     from ..db import Session
     Session.commit()
     try:
-        count = consumer.poll_outbox(get_engine())
+        count = consumer.poll_outbox(get_engine()) + consumer.retry_marked(get_engine())
         AccSession.commit()
         return count
     finally:

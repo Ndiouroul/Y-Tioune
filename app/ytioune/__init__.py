@@ -38,7 +38,9 @@ def create_app(**overrides):
     if proxies > 0:
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=proxies, x_proto=proxies, x_host=proxies)
     os.makedirs(app.config["STORAGE_PATH"], exist_ok=True)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    from .socle import observability, versioning
+    observability.install(app, "y-tioune", app.config.get("REDIS_URL"), prefix="ytioune")
+    versioning.install(app)
     check_production(app.config)
 
     init_engine(app.config["DATABASE_URL"], app.config.get("DB_ECHO", False))
@@ -70,6 +72,11 @@ def create_app(**overrides):
                 g.user = user
             else:
                 session.clear()
+        from .socle import regional
+        langs = regional.available(app.config.get("LANGUAGES"))
+        g.lang = regional.negotiate(request.headers.get("Accept-Language"), langs,
+                                    getattr(g.user, "language", None) or session.get("lang"))
+        g.tz = getattr(g.user, "timezone", None) or app.config.get("TIMEZONE", "Africa/Dakar")
 
     @app.after_request
     def commit_and_secure(response):
@@ -139,6 +146,8 @@ def initialize(app):
     """Schéma, référentiels, compte de direction et (optionnel) données de démonstration. Idempotent."""
     from .services import catalog, identity
     create_all()
+    from .services import platform
+    platform.upgrade()
     catalog.ensure_units()
     identity.ensure_owner(app.config)
     if app.config.get("SEED_DEMO") and not app.config.get("TESTING"):

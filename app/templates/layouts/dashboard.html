@@ -55,6 +55,7 @@
       {% if has_any('owner', 'accountant') %}
         {{ nav('staff.gpu_withdrawals', 'fa-microchip', 'Retraits GPU') }}
         {{ nav('staff.audit_log', 'fa-list-check', 'Journal d\'audit') }}
+        {% if has_any('owner') %}{{ nav('staff.backups_page', 'fa-database', 'Sauvegardes') }}{% endif %}
       {% endif %}
       {% endif %}
     </nav>

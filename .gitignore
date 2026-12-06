@@ -31,3 +31,4 @@ node_modules/.cache/
 # Database files (SQLite sidecars)
 *.db-shm
 *.db-wal
+.backup.env

@@ -1,0 +1,43 @@
+# Règles d'alerte communes Cons (readme_cons §27) — générées par socle/apply_monitoring.sh pour le préfixe ytioune.
+groups:
+  - name: ytioune-socle
+    rules:
+      - alert: ServiceIndisponible
+        expr: up{job="ytioune"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: "ytioune : API indisponible"}
+      - alert: ErreursRepetees
+        expr: sum(rate(ytioune_http_server_errors_total[10m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations: {summary: "ytioune : erreurs 5xx répétées"}
+      - alert: TempsDeReponseEleve
+        expr: histogram_quantile(0.95, sum by (le) (rate(ytioune_http_request_duration_seconds_bucket[10m]))) > 2.5
+        for: 15m
+        labels: {severity: warning}
+        annotations: {summary: "ytioune : 95e centile du temps de réponse > 2,5 s"}
+      - alert: StockagePresquePlein
+        expr: ytioune_disk_bytes{kind="free"} / ignoring(kind) ytioune_disk_bytes{kind="total"} < 0.10
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "ytioune : moins de 10 % d'espace libre sur {{ $labels.volume }}"}
+      - alert: MemoireSaturee
+        expr: ytioune_host_memory_bytes{kind="available"} / ignoring(kind) ytioune_host_memory_bytes{kind="total"} < 0.05
+        for: 10m
+        labels: {severity: critical}
+        annotations: {summary: "ytioune : mémoire presque saturée"}
+      - alert: SauvegardeEnRetard
+        expr: time() - ytioune_backup_last_success_timestamp_seconds{kind="sql"} > 30 * 3600
+        for: 30m
+        labels: {severity: critical}
+        annotations: {summary: "ytioune : aucune sauvegarde réussie depuis 30 h"}
+      - alert: SauvegardeEnEchec
+        expr: ytioune_backup_last_run_failed == 1
+        labels: {severity: critical}
+        annotations: {summary: "ytioune : dernière opération {{ $labels.operation }} en échec"}
+      - alert: TestDeRestaurationEnRetard
+        expr: time() - ytioune_backup_last_success_timestamp_seconds{kind="restore_test"} > 8 * 86400
+        for: 1h
+        labels: {severity: warning}
+        annotations: {summary: "ytioune : aucun test de restauration réussi depuis 8 jours"}

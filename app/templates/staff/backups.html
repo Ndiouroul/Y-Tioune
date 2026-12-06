@@ -1,0 +1,8 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import csrf %}
+{% block title %}Sauvegardes{% endblock %}
+{% block main %}
+<h1>Sauvegardes</h1>
+<p class="muted">Base opérationnelle chaque nuit, fichiers chaque semaine, test de restauration hebdomadaire ; archives chiffrées (AES-256-GCM) et vérifiées.</p>
+{% with csrf_token_field=csrf(), can_run=can_run_backups %}{% include "partials/backups.html" %}{% endwith %}
+{% endblock %}

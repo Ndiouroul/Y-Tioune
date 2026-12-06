@@ -48,6 +48,21 @@ def _service_auth():
         abort(401)
 
 
+@bp.get("/metrics")
+def metrics():
+    """Exposition Prometheus (readme_cons §27), jeton de service requis."""
+    from flask import Response
+    from sqlalchemy import func, select
+    from ..db import Session
+    from ..models import OutboxEvent
+    from ..services import platform
+    _service_auth()
+    lines = [f"ytioune_outbox_events_total {Session.scalar(select(func.count()).select_from(OutboxEvent)) or 0}",
+             "ytioune_outbox_unpublished "
+             f"{Session.scalar(select(func.count()).select_from(OutboxEvent).where(OutboxEvent.published_at.is_(None))) or 0}"]
+    return Response(platform.metrics(lines), mimetype="text/plain; version=0.0.4")
+
+
 @bp.post("/gpu/contributions")
 def gpu_contribution():
     """Workshop Cloud crédite une contribution reconnue (référence unique : rejouable sans doublon)."""

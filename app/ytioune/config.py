@@ -35,6 +35,9 @@ class Config:
         self.TIMEZONE = os.getenv("APP_TIMEZONE", "Africa/Dakar")
 
         self.REDIS_URL = os.getenv("REDIS_URL", "")
+        # readme_cons §24 : versions minimales des clients ; §33 : langues proposées.
+        self.MIN_CLIENT_VERSIONS = os.getenv("MIN_CLIENT_VERSIONS", "")
+        self.LANGUAGES = os.getenv("LANGUAGES", "fr,en")
         self.KAFKA_BROKERS = os.getenv("KAFKA_BROKERS", "")
         self.KAFKA_TOPIC = os.getenv("KAFKA_TOPIC", "ytioune.events")
 

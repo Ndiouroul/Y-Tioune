@@ -10,3 +10,4 @@ redpanda_data
 processed_files
 docker-compose.yml
 README.md
+.backup.env

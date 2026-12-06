@@ -8,7 +8,7 @@ GAP_WAIT secondes avant d'être considérés comme définitifs (transaction annu
 import logging
 from datetime import datetime, timedelta
 
-from sqlalchemy import text
+from sqlalchemy import select, text
 
 from ..utils import DomainError, utcnow
 from . import ledger
@@ -92,6 +92,37 @@ def poll_outbox(ops_engine, now=None):
         AccSession.commit()
         expected = row["seq"] + 1
     return processed
+
+
+def mark_retry(event_id):
+    """Marque un événement rejeté pour retraitement (après correction de sa cause)."""
+    row = AccSession.get(ProcessedEvent, event_id)
+    if row is None or row.status != "error":
+        raise DomainError("Seul un événement rejeté peut être repris.")
+    row.status = "retry"
+    AccSession.flush()
+    return event_id
+
+
+def retry_marked(ops_engine, limit=50):
+    """Retraite les événements marqués « retry » : relus dans l'outbox par identifiant, idempotents."""
+    rows = AccSession.scalars(select(ProcessedEvent).where(ProcessedEvent.status == "retry").limit(limit)).all()
+    done = 0
+    for row in rows:
+        with ops_engine.connect() as conn:
+            ev = conn.execute(text("SELECT seq, id, event_type, payload, occurred_at FROM outbox_events "
+                                   "WHERE id = :i"), {"i": row.event_id}).mappings().first()
+        AccSession.delete(row)
+        AccSession.flush()
+        if ev is None:
+            AccSession.add(ProcessedEvent(event_id=row.event_id, source_seq=row.source_seq,
+                                          event_type=row.event_type, status="error",
+                                          error="Événement introuvable dans l'outbox"))
+        else:
+            handle(dict(ev))
+        AccSession.commit()
+        done += 1
+    return done
 
 
 def totals():

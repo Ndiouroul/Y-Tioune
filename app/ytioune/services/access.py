@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from ..db import Session
 from ..models import Commune, Department, Merchant, Point, Quartier
-from ..utils import Forbidden
+from ..utils import Forbidden, utcnow
 
 ROLES = {
     "owner": "Direction (propriétaire)",
@@ -39,7 +39,8 @@ SUPPLY_ROLES = ("owner", "department_manager")
 def active_roles(user):
     if not user:
         return []
-    return [r for r in user.roles if r.status == "active"]
+    now = utcnow()
+    return [r for r in user.roles if r.status == "active" and (r.expires_at is None or r.expires_at > now)]
 
 
 def role_names(user):

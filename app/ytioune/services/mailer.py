@@ -23,9 +23,40 @@ def _dev_log(kind, to, subject, body):
         fh.write(f"--- {kind} → {to}\nSujet : {subject}\n{body}\n\n")
 
 
-def send_email(to, subject, template, **context):
+SUBJECTS_EN = {"activation": "Your Y-tioune access", "reset": "Reset your Y-tioune password"}
+
+
+def _recipient_lang(to, lang=None):
+    """Langue du destinataire (readme_cons §33) : préférence du compte, sinon français."""
+    if lang:
+        return lang
+    try:
+        from sqlalchemy import select
+        from ..db import Session
+        from ..models import User
+        return Session.scalar(select(User.language).where(User.email == to)) or "fr"
+    except Exception:
+        return "fr"
+
+
+def _template(template, lang):
+    """Gabarit localisé emails/<nom>.<langue>.html s'il existe, sinon le gabarit français."""
+    if lang and lang != "fr":
+        name = f"emails/{template}.{lang}.html"
+        try:
+            current_app.jinja_env.get_template(name)
+            return name
+        except Exception:
+            pass
+    return f"emails/{template}.html"
+
+
+def send_email(to, subject, template, lang=None, **context):
     cfg = current_app.config
-    html = render_template(f"emails/{template}.html", subject=subject, **context)
+    lang = _recipient_lang(to, lang)
+    if lang == "en" and template in SUBJECTS_EN:
+        subject = SUBJECTS_EN[template]
+    html = render_template(_template(template, lang), subject=subject, lang=lang, **context)
     text = context.get("text") or subject
     if not cfg.get("MAIL_SERVER") or not cfg.get("MAIL_USERNAME") or not cfg.get("MAIL_PASSWORD") or cfg.get("TESTING"):
         _dev_log("EMAIL", to, subject, context.get("link") or text)

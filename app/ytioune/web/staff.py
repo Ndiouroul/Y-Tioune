@@ -138,8 +138,15 @@ def actors():
                                             "direct")
             flash(f"Compte client créé : un lien d'activation a été envoyé à {user.email}.", "success")
         elif action == "staff":
+            expires = None
+            if request.form.get("expires_on"):
+                from datetime import datetime
+                try:
+                    expires = datetime.strptime(request.form["expires_on"], "%Y-%m-%d")
+                except ValueError:
+                    raise DomainError("Date d'expiration invalide.")
             user, ra = identity.create_staff(g.user, request.form.get("email"), request.form.get("role"),
-                                             request.form.get("scope_id"), base_url())
+                                             request.form.get("scope_id"), base_url(), expires)
             flash(f"{access.ROLES[ra.role]} : {user.email} " +
                   ("(en attente de validation du responsable de quartier)." if ra.status != "active" else "créé."),
                   "success")
@@ -728,6 +735,22 @@ def controls():
 
 
 # ------------------------------------------------------------------ audit, appareils, GPU, fichiers
+@bp.route("/sauvegardes", methods=["GET", "POST"])
+@roles_required("owner")
+def backups_page():
+    """Sauvegardes chiffrées et tests de restauration (readme_cons §26)."""
+    from ..services import platform
+    if request.method == "POST":
+        platform.request_action(g.user, request.form.get("action", ""), request.form.get("name", ""))
+        flash("Demande transmise au worker de sauvegarde.", "success")
+        return redirect(url_for("staff.backups_page"))
+    try:
+        acc = accounting_client.call("backups", {}, g.user)
+    except Exception:
+        acc = None
+    return render_template("staff/backups.html", backups=platform.overview(), acc_backups=acc, can_run_backups=True)
+
+
 @bp.route("/audit")
 @roles_required("owner", "accountant")
 def audit_log():

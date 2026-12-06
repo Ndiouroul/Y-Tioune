@@ -19,6 +19,10 @@ x-app-env: &app-env
   FORWARDED_ALLOW_IPS: ${FORWARDED_ALLOW_IPS:-127.0.0.1}
   SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
   AUTO_MIGRATE: "false"
+  BACKUP_DIR: /backups
+  # Serveur GPU Cons (readme_cons §11) : réseau opencore-ygpu.
+  YGPU_BASE_URL: ${YGPU_BASE_URL:-http://ygpu:8000/api/v1}
+  YGPU_MEDIA_BASE_URL: ${YGPU_MEDIA_BASE_URL:-http://y-tioune:8000}
 
 # Service comptable : sa propre base, et l'outbox opérationnelle en lecture seule.
 x-acc-env: &acc-env
@@ -124,8 +128,12 @@ services:
     environment: *app-env
     # Interface locale uniquement : exposer via un reverse proxy HTTPS.
     ports: ["127.0.0.1:${APP_PORT:-5003}:8000"]
-    volumes: [ytioune_storage:/app/storage]
-    networks: [backend, frontend]
+    volumes: [ytioune_storage:/app/storage, ytioune_backups:/backups:ro]
+    networks:
+      backend:
+      frontend:
+      opencore:
+        aliases: [y-tioune]
     depends_on:
       bootstrap: {condition: service_completed_successfully}
 
@@ -134,10 +142,10 @@ services:
     <<: *hardening
     image: y-tioune/app:dev
     command: ["python", "-m", "ytioune.worker"]
-    env_file: [.env]
+    env_file: [.env, .backup.env]
     environment: *app-env
-    volumes: [ytioune_storage:/app/storage]
-    networks: [backend, frontend]
+    volumes: [ytioune_storage:/app/storage, ytioune_backups:/backups]
+    networks: [backend, frontend, opencore]
     healthcheck: {disable: true}
     depends_on:
       bootstrap: {condition: service_completed_successfully}
@@ -148,7 +156,9 @@ services:
     image: y-tioune/app:dev
     command: ["gunicorn", "--workers", "2", "-b", "0.0.0.0:8000", "ytioune.accounting.app:create_app()"]
     env_file: [.env]
-    environment: *acc-env
+    environment:
+      <<: *acc-env
+      ACCOUNTING_BACKUP_DIR: /backups
     networks: [backend, accounting]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=4)"]
@@ -157,17 +167,21 @@ services:
       retries: 3
     depends_on:
       bootstrap: {condition: service_completed_successfully}
+    volumes: [accounting_backups:/backups:ro]
 
   accounting-worker:
     <<: *hardening
     image: y-tioune/app:dev
     command: ["python", "-m", "ytioune.accounting.worker"]
-    env_file: [.env]
-    environment: *acc-env
+    env_file: [.env, .backup.env]
+    environment:
+      <<: *acc-env
+      ACCOUNTING_BACKUP_DIR: /backups
     networks: [backend, accounting]
     healthcheck: {disable: true}
     depends_on:
       bootstrap: {condition: service_completed_successfully}
+    volumes: [accounting_backups:/backups]
 
 networks:
   frontend:
@@ -176,7 +190,14 @@ networks:
   accounting:
     internal: true
 
+  # Réseau partagé avec le serveur GPU (créé par la pile GPUServeur, à démarrer en premier).
+  opencore:
+    name: opencore-ygpu
+    external: true
+
 volumes:
+  ytioune_backups:
+  accounting_backups:
   postgres_data:
   accounting_data:
   ytioune_storage:

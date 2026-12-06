@@ -81,10 +81,23 @@ def op_status(params, actor):
     return {"position": cur.position if cur else 0, "events": totals()}
 
 
-OPS = {"dashboard": op_dashboard, "journal": op_journal, "chart": op_chart, "anomalies": op_anomalies,
+def op_backups(params, actor):
+    from . import backup
+    return backup.overview()
+
+
+def op_replay(params, actor):
+    """Reprise contrôlée d'un événement rejeté (readme_cons §22) : remis en file, retraité par le worker."""
+    from .consumer import mark_retry
+    event_id = mark_retry(str(params.get("event_id") or ""))
+    AccSession.commit()
+    return {"event_id": event_id}
+
+
+OPS = {"backups": op_backups, "replay": op_replay, "dashboard": op_dashboard, "journal": op_journal, "chart": op_chart, "anomalies": op_anomalies,
        "resolve": op_resolve, "closures": op_closures, "integrity": op_integrity, "reverse": op_reverse,
        "manual": op_manual, "status": op_status}
-WRITE_OPS = ("resolve", "integrity", "reverse", "manual")
+WRITE_OPS = ("replay", "resolve", "integrity", "reverse", "manual")
 
 
 def dispatch(op, params, actor):

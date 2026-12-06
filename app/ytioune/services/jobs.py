@@ -54,12 +54,15 @@ def relay_outbox(limit=500):
 
 def tick():
     report = {}
+    from . import platform
+    _step(report, "backups", platform.scheduled)
     day = utcnow().strftime("%Y-%m-%d")
     report["credit"] = credit.run_delinquency()
     report["merchant_late"] = merchants.mark_late_debts()
     Session.commit()
     run = claim_job("daily-housekeeping", f"daily:{day}")
     if run:
+        _step(report, "accounting_backups", platform.check_accounting_backups)
         finish_job(run, **{k: str(v) for k, v in report.items()})
         Session.commit()
     try:

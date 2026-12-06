@@ -1,0 +1,25 @@
+{# Sauvegardes (readme_cons §26) — inclus dans la page d'observabilité. Variables : backups, acc_backups, can_run. #}
+<div class="card" style="margin-top:1rem"><div class="card-head"><h3>Sauvegardes chiffrées</h3>
+  {% if can_run %}<div style="display:flex;gap:.5rem;flex-wrap:wrap">
+    <form method="post">{{ csrf_token_field }}<input type="hidden" name="action" value="backup"><button class="btn btn-sm" data-confirm="Lancer une sauvegarde complète maintenant ?">Sauvegarder maintenant</button></form>
+    <form method="post">{{ csrf_token_field }}<input type="hidden" name="action" value="restore_test"><button class="btn btn-sm btn-outline" data-confirm="Restaurer la dernière sauvegarde dans une base temporaire ?">Test de restauration</button></form>
+  </div>{% endif %}</div>
+  <div class="card-body">
+    {% if not backups.enabled %}<p class="muted">Volume de sauvegarde absent : définir BACKUP_DIR et BACKUP_ENCRYPTION_KEY (worker).</p>{% endif %}
+    <p class="small">Dernière base : <strong>{{ backups.last_sql.at | dt if backups.last_sql else 'jamais' }}</strong>
+      · Derniers fichiers : <strong>{{ backups.last_files.at | dt if backups.last_files else 'jamais' }}</strong>
+      · Dernier test de restauration : <strong>{{ backups.last_restore.at | dt if backups.last_restore else 'jamais' }}</strong>
+      {% if backups.last_restore %}({{ backups.last_restore.tables }} tables){% endif %}
+      {% if acc_backups %}· Base comptable : <strong>{{ acc_backups.last_success.at | dt if acc_backups.last_success else 'jamais' }}</strong>{% endif %}</p>
+  </div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Archive</th><th>Taille</th><th>Date (UTC)</th><th></th></tr></thead><tbody>
+    {% for b in backups.archives %}<tr><td class="mono small">{{ b.name }}</td><td>{{ (b.size / 1048576) | round(1) }} Mo</td><td class="small muted">{{ b.created_at | dt }}</td>
+      <td class="right">{% if can_run %}<form method="post">{{ csrf_token_field }}<input type="hidden" name="action" value="verify"><input type="hidden" name="name" value="{{ b.name }}"><button class="btn btn-sm btn-ghost">Vérifier</button></form>{% endif %}</td></tr>
+    {% else %}<tr><td class="muted" colspan="4">Aucune archive.</td></tr>{% endfor %}
+    {% for b in (acc_backups.archives if acc_backups else [])[:7] %}<tr><td class="mono small">comptabilité · {{ b.name }}</td><td>{{ (b.size / 1048576) | round(1) }} Mo</td><td class="small muted">{{ b.created_at | dt }}</td><td></td></tr>{% endfor %}
+  </tbody></table></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Opération</th><th>Statut</th><th>Détail</th><th>Date</th></tr></thead><tbody>
+    {% for h in backups.history %}<tr><td>{{ h.action }} {{ h.kind }}</td><td>{{ h.status }}</td><td class="small muted">{{ h.error or h.name or '' }}</td><td class="small muted">{{ h.at | dt }}</td></tr>
+    {% else %}<tr><td class="muted" colspan="4">Aucune opération.</td></tr>{% endfor %}
+  </tbody></table></div>
+</div>

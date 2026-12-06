@@ -16,6 +16,7 @@
       <div class="field"><label>Périmètre</label><select name="scope_id"><option value="">Global (direction, comptable)</option>
         {% for kind, label in (('department','Départements'),('commune','Communes'),('quartier','Quartiers'),('point','Points')) %}{% if scopes[kind] %}<optgroup label="{{ label }}">{% for id, name in scopes[kind] %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
         <small class="muted">Le périmètre doit correspondre au rôle (point pour un responsable de point, quartier pour un agent…).</small></div>
+      <div class="field"><label>Accès temporaire jusqu'au (facultatif)</label><input type="date" name="expires_on"></div>
       <button class="btn" type="submit">Créer</button></form></div></div>{% endif %}
 </div>
 {% if pending %}<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Rôles à valider</h3></div><div class="table-wrap"><table class="table"><tbody>

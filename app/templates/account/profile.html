@@ -32,6 +32,12 @@
         <div class="field"><label>Confirmation</label><input type="password" name="password2" minlength="8" required autocomplete="new-password"></div>
         <button class="btn btn-outline" type="submit">Modifier</button></form>
     </div></div>
+    <div class="card"><div class="card-body"><h3>Langue et fuseau horaire</h3>
+      <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="regional">
+        <div class="field"><label>Langue</label><select name="language">{% for code, name in languages.items() %}<option value="{{ code }}" {{ 'selected' if g.user.language == code }}>{{ name }}</option>{% endfor %}</select></div>
+        <div class="field"><label>Fuseau horaire</label><select name="timezone">{% for tz in timezones %}<option value="{{ tz }}" {{ 'selected' if g.user.timezone == tz }}>{{ tz }}</option>{% endfor %}</select></div>
+        <button class="btn btn-outline" type="submit">Enregistrer</button></form>
+    </div></div>
     {% if affiliations %}<div class="card"><div class="card-body"><h3>Points de rattachement</h3>
       <ul class="stack small">{% for a in affiliations %}<li>{{ a.point.name }} — depuis le {{ a.started_at | dt('%d/%m/%Y') }}{% if not a.active %} (jusqu'au {{ a.ended_at | dt('%d/%m/%Y') }}){% else %} {{ badge('active') }}{% endif %}</li>{% endfor %}</ul>
     </div></div>{% endif %}

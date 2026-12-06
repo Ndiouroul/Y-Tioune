@@ -115,7 +115,7 @@ def create_customer(actor, email, point_id, base_url, category="direct"):
     return user
 
 
-def create_staff(actor, email, role, scope_id, base_url):
+def create_staff(actor, email, role, scope_id, base_url, expires_at=None):
     """Création d'un acteur opérationnel (responsable, agent…) selon la chaîne autorisée (§3.3)."""
     if role not in access.ROLES:
         raise DomainError("Type d'acteur inconnu.")
@@ -138,14 +138,17 @@ def create_staff(actor, email, role, scope_id, base_url):
         user = User(email=email, state="pending_activation", created_by_id=actor.id)
         Session.add(user)
         Session.flush()
-    elif any(r.role == role and r.scope_id == scope_id and r.status != "revoked" for r in user.roles):
+    elif any(r.role == role and r.scope_id == scope_id and r.status != "revoked"
+             and (r.expires_at is None or r.expires_at > utcnow()) for r in user.roles):
         raise Conflict("Cet acteur possède déjà ce rôle sur ce périmètre.")
+    if expires_at is not None and expires_at <= utcnow():
+        raise DomainError("La date d'expiration doit être dans le futur.")
     # Responsables de point et agents : validés par le responsable de quartier (§3.3, étape 12).
     needs_validation = role in ("point_manager", "field_agent") and not (
         access.is_global(actor) or access.scope_covers(actor, scope_type, scope_id, ("quartier_manager",)))
     ra = RoleAssignment(user_id=user.id, role=role, scope_type=scope_type, scope_id=scope_id,
                         status="pending_validation" if needs_validation else "active", granted_by_id=actor.id,
-                        validated_by_id=None if needs_validation else actor.id)
+                        validated_by_id=None if needs_validation else actor.id, expires_at=expires_at)
     Session.add(ra)
     Session.flush()
     Session.refresh(user)
@@ -352,6 +355,24 @@ def validate_role(actor, assignment, approve=True):
           after={"role": assignment.role, "scope": assignment.scope_id})
     notify(assignment.user_id, "account", f"Rôle {access.ROLES[assignment.role]} "
            f"{'validé' if approve else 'refusé'}", access.scope_label(assignment.scope_type, assignment.scope_id))
+
+
+TIMEZONES = ("Africa/Dakar", "Africa/Abidjan", "Africa/Bamako", "Africa/Conakry", "Africa/Nouakchott",
+             "Africa/Banjul", "Africa/Lagos", "Africa/Casablanca", "Europe/Paris", "Europe/London",
+             "America/New_York", "UTC")
+
+
+def set_regional(user, language, timezone, languages_config):
+    """Langue et fuseau préférés (readme_cons §33) ; stockage interne toujours en UTC."""
+    from ..socle import regional
+    if language not in regional.available(languages_config):
+        raise DomainError("Langue non disponible.")
+    if timezone not in TIMEZONES:
+        raise DomainError("Fuseau horaire non pris en charge.")
+    before = {"language": user.language, "timezone": user.timezone}
+    user.language, user.timezone = language, timezone
+    audit(user, "account.regional_updated", "user", user.id, before=before,
+          after={"language": language, "timezone": timezone})
 
 
 def revoke_role(actor, assignment, reason):

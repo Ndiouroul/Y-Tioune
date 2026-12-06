@@ -23,14 +23,15 @@ def _stop(*_):
 
 
 def tick(ops_engine):
-    count = consumer.poll_outbox(ops_engine)
+    count = consumer.poll_outbox(ops_engine) + consumer.retry_marked(ops_engine)
     closed = ledger.close_pending()
     AccSession.commit()
     return count, closed
 
 
 def main():
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
+    from ..socle import observability
+    observability.configure_logging("y-tioune-accounting")
     configure_from_env()
     create_all()
     ops_url = _dsn(os.getenv("OPERATIONS_READ_DSN") or os.getenv("POSTGRES_DSN") or os.getenv("DATABASE_URL"))
@@ -47,6 +48,9 @@ def main():
             count, closed = tick(ops_engine)
             if count or closed:
                 log.info("%s événement(s) traité(s), %s clôture(s).", count, closed)
+            from . import backup
+            if backup.enabled():
+                backup.scheduled()
             if time.time() - last_integrity > 6 * 3600:
                 problems = ledger.integrity_check()
                 AccSession.commit()

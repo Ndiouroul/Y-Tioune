@@ -1,5 +1,5 @@
 """Espace client direct : profil, catalogue, panier, commandes, achats, crédit, GPU, notifications (§9, §12.1)."""
-from flask import Blueprint, flash, g, redirect, render_template, request, url_for
+from flask import Blueprint, current_app, flash, g, redirect, render_template, request, url_for
 from sqlalchemy import select
 
 from ..db import Session
@@ -37,6 +37,10 @@ def profile():
             otp_limiter.check(f"verify:{g.user.id}")
             identity.confirm_phone(g.user, request.form.get("code"))
             flash("Téléphone vérifié.", "success")
+        elif action == "regional":
+            identity.set_regional(g.user, request.form.get("language"), request.form.get("timezone"),
+                                  current_app.config.get("LANGUAGES"))
+            flash("Préférences enregistrées.", "success")
         elif action == "password":
             identity.change_password(g.user, request.form.get("current"), request.form.get("password"),
                                      request.form.get("password2"))
@@ -44,8 +48,11 @@ def profile():
             login_session(g.user)
             flash("Mot de passe modifié.", "success")
         return redirect(url_for("account.profile"))
+    from ..socle import regional
     return render_template("account/profile.html", affiliations=identity.affiliations(g.user),
-                           states=identity.STATES)
+                           states=identity.STATES, timezones=identity.TIMEZONES,
+                           languages={c: regional.LANGUAGE_NAMES.get(c, c) for c in
+                                      regional.available(current_app.config.get("LANGUAGES"))})
 
 
 @bp.route("/notifications", methods=["GET", "POST"])
