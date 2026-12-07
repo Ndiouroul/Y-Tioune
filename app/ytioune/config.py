@@ -36,6 +36,15 @@ class Config:
 
         self.REDIS_URL = os.getenv("REDIS_URL", "")
         # readme_cons §24 : versions minimales des clients ; §33 : langues proposées.
+        # Serveur GPU Cons (readme_cons §11) : validations par l'IA et assistant conversationnel.
+        self.YGPU_ENABLED = _bool("YGPU_ENABLED", False)
+        self.YGPU_BASE_URL = (os.getenv("YGPU_BASE_URL") or "").rstrip("/")
+        self.YGPU_API_KEY = os.getenv("YGPU_API_KEY", "")
+        self.YGPU_CALLBACK_SECRET = os.getenv("YGPU_CALLBACK_SECRET", "")
+        self.YGPU_MEDIA_BASE_URL = (os.getenv("YGPU_MEDIA_BASE_URL") or "").rstrip("/")
+        self.YGPU_VALIDATION_TIMEOUT = float(os.getenv("YGPU_VALIDATION_TIMEOUT", "30") or 30)
+        self.YGPU_CONVERSATION_TIMEOUT = float(os.getenv("YGPU_CONVERSATION_TIMEOUT", "60") or 60)
+        self.YGPU_USER_AGENT = "Y-Thioune/1"
         self.MIN_CLIENT_VERSIONS = os.getenv("MIN_CLIENT_VERSIONS", "")
         self.LANGUAGES = os.getenv("LANGUAGES", "fr,en")
         self.KAFKA_BROKERS = os.getenv("KAFKA_BROKERS", "")
@@ -51,14 +60,22 @@ class Config:
 
         self.SMS_GATEWAY_URL = os.getenv("SMS_GATEWAY_URL", "")
         self.SMS_GATEWAY_TOKEN = os.getenv("SMS_GATEWAY_TOKEN", "")
+        # Vérification du téléphone : WhatsApp Business (Cloud API, socle/whatsapp), puis SMS, puis email (repli).
+        self.WHATSAPP_TOKEN = os.getenv("WHATSAPP_TOKEN", "")
+        self.WHATSAPP_PHONE_NUMBER_ID = os.getenv("WHATSAPP_PHONE_NUMBER_ID", "")
+        self.WHATSAPP_OTP_TEMPLATE = os.getenv("WHATSAPP_OTP_TEMPLATE", "code_verification")
+        self.WHATSAPP_TEMPLATE_LANG = os.getenv("WHATSAPP_TEMPLATE_LANG", "fr")
+        self.WHATSAPP_OTP_BUTTON = os.getenv("WHATSAPP_OTP_BUTTON", "true")
+        self.WHATSAPP_API_VERSION = os.getenv("WHATSAPP_API_VERSION", "v23.0")
+        self.WHATSAPP_DEFAULT_COUNTRY = os.getenv("WHATSAPP_DEFAULT_COUNTRY", "221")
+        self.PHONE_OTP_EMAIL_FALLBACK = _bool("PHONE_OTP_EMAIL_FALLBACK", True)
 
         # Paiements mobiles : confirmation serveur à serveur si un secret webhook est configuré,
         # sinon référence de transaction + vérification par un responsable habilité (§10.2).
         self.WAVE_WEBHOOK_SECRET = os.getenv("WAVE_WEBHOOK_SECRET", "")
         self.ORANGE_MONEY_WEBHOOK_SECRET = os.getenv("ORANGE_MONEY_WEBHOOK_SECRET", "")
 
-        # Workshop Cloud (allocation GPU) et jeton des appels serveur à serveur
-        self.WORKSHOP_URL = (os.getenv("WORKSHOP_URL") or "").rstrip("/")
+        # Jeton des appels serveur à serveur (métriques). La gestion des GPU relève entièrement de Y-GPU.
         self.SERVICE_TOKEN = os.getenv("YTIOUNE_SERVICE_TOKEN", "")
 
         # Politique (README §30 : valeurs configurables, pas d'hypothèse cachée dans le code)

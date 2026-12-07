@@ -24,10 +24,24 @@
   });
 
   // Menus mobiles
+  // Menu unique (mobile) : bouton à droite de la barre, ouvre toutes les options.
   const navToggle = $("#nav-toggle");
-  if (navToggle) navToggle.addEventListener("click", () => $(".topbar").classList.toggle("open"));
-  const dashToggle = $("#dash-toggle");
-  if (dashToggle) dashToggle.addEventListener("click", () => $(".dash").classList.toggle("show-side"));
+  const mobileMenu = $("#mobile-menu");
+  const setMenu = (open) => {
+    $(".topbar").classList.toggle("open", open);
+    document.body.classList.toggle("menu-open", open);
+    if (mobileMenu) mobileMenu.hidden = !open;
+    navToggle.setAttribute("aria-expanded", String(open));
+    navToggle.setAttribute("aria-label", open ? "Fermer le menu" : "Ouvrir le menu");
+    const icon = navToggle.querySelector("i");
+    if (icon) icon.className = open ? "fa-solid fa-xmark" : "fa-solid fa-bars";
+  };
+  if (navToggle) {
+    navToggle.addEventListener("click", () => setMenu(!$(".topbar").classList.contains("open")));
+    if (mobileMenu) mobileMenu.addEventListener("click", (e) => { if (e.target.closest("a")) setMenu(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") setMenu(false); });
+    window.addEventListener("resize", () => { if (window.innerWidth > 960) setMenu(false); });
+  }
 
   // Confirmation des actions sensibles
   document.addEventListener("submit", (e) => {
@@ -274,3 +288,4 @@
     vis.addEventListener("pointerleave", () => { mock.style.removeProperty("--ry"); mock.style.removeProperty("--rx"); });
   }
 })();
+

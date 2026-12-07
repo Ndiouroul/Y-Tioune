@@ -1,0 +1,90 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, page_head, drawer, drawer_button %}
+{% block title %}Répartition du stock{% endblock %}
+{% macro product_rows(n=6) %}
+  <div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th style="width:9rem">Quantité</th></tr></thead><tbody>
+  {% for i in range(n) %}<tr><td><select name="items_product" aria-label="Produit {{ i + 1 }}"><option value="">—</option>{% for p in products %}<option value="{{ p.id }}">{{ p.name }} ({{ p.stock_unit }})</option>{% endfor %}</select></td>
+    <td><input name="items_quantity" inputmode="decimal" aria-label="Quantité {{ i + 1 }}"></td></tr>{% endfor %}
+  </tbody></table></div>
+{% endmacro %}
+{% macro transport_fields() %}
+  <div class="grid g2"><div class="field"><label>Moyen d'acheminement</label><select name="transport"><option value="">—</option>{% for k, v in transports.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Transporteur / chauffeur</label><input name="carrier" maxlength="120"></div></div>
+  <div class="field"><label>Note</label><input name="note" maxlength="255"></div>
+{% endmacro %}
+{% block main %}
+{% call page_head('Répartition du stock', 'Département → communes → quartiers. Le quartier ravitaille ses points à chaque commande client. Chaque envoi est tracé.') %}{% endcall %}
+
+{% if incoming %}<div class="card"><div class="card-head"><h3>Envois à réceptionner</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for tr in incoming %}<tr><td><strong>{{ tr.number }}</strong><div class="small muted">{{ tr.created_at | dt }} · de {{ tr.source.name }}</div></td>
+    <td class="small">{% for l in tr.lines %}{{ l.product.name }} {{ l.quantity | qty }}{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td class="right">{{ drawer_button('d-recv-' ~ tr.id, 'Réceptionner', 'fa-box-open', 'btn btn-sm') }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+
+{% if to_serve %}<div class="card"><div class="card-head"><h3>Demandes de réassort à traiter</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for r in to_serve %}<tr><td><strong>{{ r.number }}</strong><div class="small muted">{{ r.created_at | dt }} · {{ r.requester.name }}{% if r.requested_by %} · {{ r.requested_by.display_name }}{% endif %}</div>{% if r.note %}<div class="small">{{ r.note }}</div>{% endif %}</td>
+    <td class="small">{% for i in r.items %}{{ catalog_get(i.product_id).name }} {{ i.quantity | qty }}{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td class="right nowrap">{{ drawer_button('d-serve-' ~ r.id, 'Honorer', 'fa-truck-fast', 'btn btn-sm') }} {{ drawer_button('d-refuse-' ~ r.id, 'Refuser', 'fa-xmark', 'btn btn-sm btn-outline') }}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+
+{% for loc in visible %}
+<div class="card">
+  <div class="card-head"><h3>{{ levels[loc.kind] }} — {{ loc.name.split('— ')[-1] }}</h3>
+    {% if loc in managed %}<div class="drawer-actions">
+      {% if children[loc.id] %}{{ drawer_button('d-send-' ~ loc.id, 'Dédier du stock', 'fa-share-nodes', 'btn btn-sm') }}{% endif %}
+      {% if parents[loc.id] %}{{ drawer_button('d-ask-' ~ loc.id, 'Demander un réassort', 'fa-hand', 'btn btn-sm btn-outline') }}{% endif %}
+    </div>{% endif %}</div>
+  {% if stock[loc.id] %}<div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th class="right">En stock</th><th class="right">Réservé (commandes)</th></tr></thead><tbody>
+    {% for p, q, r in stock[loc.id] %}<tr><td>{{ p.name }}</td><td class="right">{{ q | qty }} {{ p.stock_unit }}</td><td class="right muted">{{ r | qty }}</td></tr>{% endfor %}
+  </tbody></table></div>{% else %}<div class="card-body muted small">{% if loc.kind == 'central' %}Stock entièrement dédié aux communes (ou aucun achat autorisé) : l'historique ci-dessous en garde la trace.{% else %}Aucun stock disponible.{% endif %}</div>{% endif %}
+</div>
+{% else %}{{ empty('fa-diagram-project', 'Aucun stock de la chaîne dans votre périmètre.') }}{% endfor %}
+
+{% if mine %}<div class="card"><div class="card-head"><h3>Mes demandes de réassort</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for r in mine %}<tr><td><strong>{{ r.number }}</strong><div class="small muted">{{ r.created_at | dt }} → {{ r.supplier.name }}</div></td>
+    <td class="small">{% for i in r.items %}{{ catalog_get(i.product_id).name }} {{ i.quantity | qty }}{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td>{% if r.status == 'pending' %}<span class="badge amber">En attente</span>{% elif r.status == 'fulfilled' %}<span class="badge green">Honorée</span>{% else %}<span class="badge red">Refusée</span>{% endif %}{% if r.decision_note %}<div class="small muted">{{ r.decision_note }}</div>{% endif %}</td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+
+<div class="card"><div class="card-head"><h3>Traçabilité des envois</h3></div>
+{% if trace %}<div class="table-wrap"><table class="table"><thead><tr><th>Envoi</th><th>De → à</th><th>Composition</th><th>Comment</th><th>Expédié par</th><th>Réception</th></tr></thead><tbody>
+  {% for tr in trace %}<tr><td><strong>{{ tr.number }}</strong><div class="small muted">{{ tr.created_at | dt }}</div></td>
+    <td class="small">{{ tr.source.name }}<br>→ {{ tr.destination.name }}</td>
+    <td class="small">{% for l in tr.lines %}{{ l.product.name }} {{ l.quantity | qty }}{% if l.received_quantity is not none and l.received_quantity < l.quantity %} <span class="badge red">reçu {{ l.received_quantity | qty }}</span>{% endif %}{{ ', ' if not loop.last }}{% endfor %}</td>
+    <td class="small">{{ transports.get(tr.transport, '—') }}{% if tr.carrier %}<div class="muted">{{ tr.carrier }}</div>{% endif %}{% if tr.note %}<div class="muted">{{ tr.note }}</div>{% endif %}</td>
+    <td class="small">{{ tr.created_by.display_name if tr.created_by else '—' }}</td>
+    <td class="small">{% if tr.status == 'received' %}<span class="badge green">Reçu</span><div class="muted">{{ tr.received_at | dt }}{% if tr.received_by %} · {{ tr.received_by.display_name }}{% endif %}</div>{% elif tr.status == 'in_transit' %}<span class="badge amber">En route</span>{% else %}{{ badge(tr.status) }}{% endif %}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}{{ empty('fa-route', 'Aucun envoi pour le moment.') }}{% endif %}</div>
+
+{% for loc in managed %}
+  {% if children[loc.id] %}{% call drawer('d-send-' ~ loc.id, 'Dédier du stock — ' ~ loc.name.split('— ')[-1], 'fa-share-nodes', "Le destinataire confirme la réception ; l'envoi reste tracé.") %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="send"><input type="hidden" name="source_id" value="{{ loc.id }}">
+    <div class="field"><label>Destinataire</label><select name="destination_id" required>{% for c in children[loc.id] %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}</select></div>
+    {{ product_rows() }}{{ transport_fields() }}
+    <button class="btn" type="submit">Expédier</button></form>
+  {% endcall %}{% endif %}
+  {% if parents[loc.id] %}{% call drawer('d-ask-' ~ loc.id, 'Demander un réassort à ' ~ parents[loc.id].name.split('— ')[-1], 'fa-hand') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="request"><input type="hidden" name="location_id" value="{{ loc.id }}">
+    {{ product_rows() }}<div class="field"><label>Motif / précisions</label><input name="note" maxlength="500"></div>
+    <button class="btn" type="submit">Envoyer la demande</button></form>
+  {% endcall %}{% endif %}
+{% endfor %}
+{% for tr in incoming %}{% call drawer('d-recv-' ~ tr.id, 'Réceptionner ' ~ tr.number, 'fa-box-open', 'Saisissez la quantité réellement reçue ; un écart devient une perte de transit tracée.') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="receive"><input type="hidden" name="transfer_id" value="{{ tr.id }}">
+    {% for l in tr.lines %}<div class="field"><label>{{ l.product.name }} (envoyé : {{ l.quantity | qty }} {{ l.product.stock_unit }})</label><input name="r_{{ l.id }}" inputmode="decimal" value="{{ l.quantity | qty }}"></div>{% endfor %}
+    <div class="field"><label>Note</label><input name="note" maxlength="255"></div>
+    <button class="btn" type="submit">Confirmer la réception</button></form>
+{% endcall %}{% endfor %}
+{% for r in to_serve %}
+  {% call drawer('d-serve-' ~ r.id, 'Honorer ' ~ r.number, 'fa-truck-fast', 'Quantités ajustables selon votre stock.') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="fulfill"><input type="hidden" name="request_id" value="{{ r.id }}">
+    {% for i in r.items %}<div class="field"><label>{{ catalog_get(i.product_id).name }} (demandé : {{ i.quantity | qty }})</label><input name="q_{{ i.product_id }}" inputmode="decimal" value="{{ i.quantity | qty }}"></div>{% endfor %}
+    {{ transport_fields() }}<button class="btn" type="submit">Expédier</button></form>
+  {% endcall %}
+  {% call drawer('d-refuse-' ~ r.id, 'Refuser ' ~ r.number, 'fa-xmark') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="request_id" value="{{ r.id }}">
+    <div class="field"><label>Motif</label><textarea name="note" required minlength="3" rows="3"></textarea></div>
+    <button class="btn" type="submit">Refuser la demande</button></form>
+  {% endcall %}
+{% endfor %}
+{% endblock %}

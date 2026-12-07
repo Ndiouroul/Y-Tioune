@@ -87,8 +87,8 @@ def set_state(user, new_state, actor=None, reason=""):
 
 def _send_activation(user, raw, base_url, role_label):
     link = f"{base_url}/activation/{raw}"
-    mailer.send_email(user.email, "Activez votre compte Y-Thioune", "activation", link=link, role=role_label,
-                      text=f"Activez votre compte Y-Thioune : {link}")
+    mailer.send_email(user.email, "Activez votre compte Yessal-Gui", "activation", link=link, role=role_label,
+                      text=f"Activez votre compte Yessal-Gui : {link}")
 
 
 # ------------------------------------------------------------------ Bot Main : création d'acteurs
@@ -123,6 +123,9 @@ def create_staff(actor, email, role, scope_id, base_url, expires_at=None):
     for name in access.role_names(actor):
         allowed |= set(access.CAN_CREATE.get(name, ()))
     access.require(role in allowed, "Vous n'êtes pas habilité à créer ce type d'acteur.")
+    # Pas d'élévation par délégation : une secrétaire ne crée pas de compte propriétaire.
+    access.require(not (role == "owner" and access.is_secretary(actor)),
+                   "Un compte secrétaire ne peut pas créer de compte propriétaire.")
     scope_type = access.ROLE_SCOPE[role]
     if scope_type != "global":
         access.require(scope_id and access.scope_covers(actor, scope_type, scope_id),
@@ -169,7 +172,41 @@ def resend_activation(actor, user, base_url):
         raise DomainError("Ce compte est déjà activé.")
     access.require(user.created_by_id == actor.id or can_manage_user(actor, user), "Accès refusé.")
     raw = _issue_token(user, "activation", actor)
-    _send_activation(user, raw, base_url, "Y-Thioune")
+    _send_activation(user, raw, base_url, "Yessal-Gui")
+
+
+RESEND_COOLDOWN = timedelta(minutes=2)
+
+
+def _resend_if_pending(user, base_url):
+    """Nouveau lien pour un compte encore en attente d'activation (lien expiré ou jamais reçu). Silencieux :
+    rien n'indique à l'appelant si le compte existe ; au plus un envoi toutes les 2 minutes par compte."""
+    if user is None or user.state != "pending_activation" or user.is_system:
+        return False
+    last = Session.scalar(select(func.max(ActivationToken.created_at)).where(ActivationToken.user_id == user.id,
+                                                                            ActivationToken.purpose == "activation"))
+    if last is not None and last > utcnow() - RESEND_COOLDOWN:
+        return False
+    raw = _issue_token(user, "activation")
+    _send_activation(user, raw, base_url, "Yessal-Gui")
+    audit(user, "account.activation_resent", "user", user.id, reason="Demande de nouveau lien par la personne")
+    return True
+
+
+def resend_from_token(raw, base_url):
+    """Depuis un lien expiré (ou remplacé) : le nouveau lien part à l'adresse du compte, jamais ailleurs."""
+    tok = Session.scalar(select(ActivationToken).where(ActivationToken.token_hash == sha256(raw or ""),
+                                                       ActivationToken.purpose == "activation"))
+    return _resend_if_pending(Session.get(User, tok.user_id) if tok else None, base_url)
+
+
+def resend_by_email(email, base_url):
+    """« Je n'ai pas reçu mon lien » : nouvel envoi si un compte en attente d'activation a cette adresse."""
+    email = (email or "").strip().lower()
+    if not email or "@" not in email:
+        raise DomainError("Adresse email invalide.")
+    user = Session.scalar(select(User).where(func.lower(User.email) == email))
+    return _resend_if_pending(user, base_url)
 
 
 # ------------------------------------------------------------------ activation par la personne elle-même
@@ -196,7 +233,7 @@ def activate(raw, pseudo, password, password2):
     return user
 
 
-def complete_profile(user, form):
+def complete_profile(user, form, photo=None):
     first, last = (form.get("first_name") or "").strip(), (form.get("last_name") or "").strip()
     if not first or not last:
         raise DomainError("Le prénom et le nom sont obligatoires.")
@@ -205,13 +242,32 @@ def complete_profile(user, form):
         user.phone_verified_at = None  # un nouveau numéro doit être vérifié
     user.first_name, user.last_name, user.phone = first[:80], last[:80], phone
     user.address = (form.get("address") or "").strip()[:255]
+    if photo is not None and getattr(photo, "filename", ""):
+        from . import storage
+        user.photo = storage.save_upload(photo, f"photos/users/{user.id}") or user.photo
+    if not user.photo:
+        raise DomainError("Ajoutez une photo de profil.")
     _maybe_operational(user)
 
 
 def _maybe_operational(user):
-    if user.state == "active_incomplete" and user.first_name and user.last_name and user.phone_verified_at:
-        set_state(user, "active", user, "Profil complet et téléphone vérifié")
-        notify(user.id, "account", "Votre compte est opérationnel", "Bienvenue sur Y-Thioune.", link="/")
+    # Photo de profil et téléphone obligatoires ; la vérification du téléphone est facultative (plus tard).
+    if user.state == "active_incomplete" and user.first_name and user.last_name and user.phone and user.photo:
+        set_state(user, "active", user, "Profil complet")
+        notify(user.id, "account", "Votre compte est opérationnel", "Bienvenue sur Yessal-Gui.", link="/")
+
+
+def activate_complete_profiles():
+    """Bootstrap (idempotent) : comptes « profil incomplet » dont le profil est complet → opérationnels
+    (la vérification du téléphone n'est plus exigée pour être opérationnel)."""
+    users = Session.scalars(select(User).where(User.state == "active_incomplete", User.is_system.is_(False))).all()
+    count = 0
+    for user in users:
+        if user.password_hash:
+            before = user.state
+            _maybe_operational(user)
+            count += user.state != before
+    return count
 
 
 def _otp_hash(verification_id, code):
@@ -235,9 +291,30 @@ def start_phone_verification(user):
     Session.add(pv)
     Session.flush()
     pv.code_hash = _otp_hash(pv.id, code)
-    mailer.send_sms(user.phone, f"Y-Thioune : votre code de vérification est {code}. Il expire dans 10 minutes.")
-    audit(user, "phone.verification_started", "user", user.id)
+    pv.channel = _deliver_code(user, code)
+    audit(user, "phone.verification_started", "user", user.id, after={"channel": pv.channel})
     return pv, code
+
+
+def _deliver_code(user, code):
+    """WhatsApp (canal principal), puis passerelle SMS, puis email (repli, désactivable : PHONE_OTP_EMAIL_FALLBACK).
+    Retourne le canal utilisé ; sans aucun canal en production, l'envoi est refusé."""
+    from ..socle import whatsapp
+    cfg = current_app.config
+    if cfg.get("TESTING"):
+        return "dev"
+    if whatsapp.send_code(cfg, user.phone, code):
+        return "whatsapp"
+    text = f"Yessal-Gui : votre code de vérification est {code}. Il expire dans 10 minutes."
+    if mailer.send_sms(user.phone, text):
+        return "sms"
+    if cfg.get("PHONE_OTP_EMAIL_FALLBACK") and user.email and mailer.send_email(
+            user.email, "Votre code de vérification", "notification", title="Votre code de vérification",
+            body=f"Votre code de vérification du téléphone est {code}. Il expire dans 10 minutes.", text=text):
+        return "email"
+    if cfg.get("ENV") != "production":
+        return "dev"  # développement : le code est visible dans le journal (mailer._dev_log)
+    raise DomainError("Le code n'a pas pu être envoyé. Réessayez dans quelques minutes ou contactez votre point.")
 
 
 def confirm_phone(user, code):
@@ -266,8 +343,14 @@ def confirm_phone(user, code):
 
 
 # ------------------------------------------------------------------ connexion / mots de passe
+def user_by_pseudo(pseudo):
+    ident = (pseudo or "").strip().lower()
+    return Session.scalar(select(User).where(func.lower(User.pseudo) == ident)) if ident else None
+
+
 def authenticate(identifier, password):
-    user = user_by_login(identifier)
+    """Connexion par nom d'utilisateur (pseudo) uniquement ; l'email sert aux liens d'activation et de récupération."""
+    user = user_by_pseudo(identifier)
     if not user or not user.password_hash or not check_password_hash(user.password_hash, password or ""):
         raise DomainError("Identifiants incorrects.")
     if user.state not in LOGIN_STATES:
@@ -307,7 +390,7 @@ def change_password(user, current, pwd, pwd2):
 # ------------------------------------------------------------------ gestion des comptes (activation / désactivation)
 def can_manage_user(actor, target):
     """Le responsable de quartier gère les agents et responsables de point de son quartier (§2.1, §3.3)."""
-    if actor.id == target.id or target.is_owner:
+    if actor.id == target.id or target.is_owner or getattr(target, "is_system", False):
         return False
     if access.is_global(actor):
         return True
@@ -333,7 +416,7 @@ def change_account_state(actor, target, new_state, reason):
     if new_state == "active":
         if target.state not in ("disabled", "suspended"):
             raise DomainError("Seul un compte désactivé ou suspendu peut être réactivé.")
-        restored = "active" if target.first_name and target.phone_verified_at else (
+        restored = "active" if target.first_name and target.last_name and target.phone and target.photo else (
             "active_incomplete" if target.password_hash else "pending_activation")
         set_state(target, restored, actor, reason)
     else:
@@ -412,6 +495,34 @@ def affiliations(user):
 
 
 # ------------------------------------------------------------------ propriétaire initial
+def ensure_system_account(cfg):
+    """Bootstrap : compte de l'administrateur système « dashwood » (DASH_*), créé une seule fois. Il voit tout mais
+    ne sert qu'à créer le compte propriétaire : aucun rôle métier (un ancien rôle de direction lui est retiré)."""
+    from ..socle import sysaccount
+    with sysaccount.creating():
+        user = Session.scalar(select(User).where(User.is_system.is_(True)))
+        if user is None:
+            email, pseudo, pwd = cfg.get("OWNER_EMAIL"), cfg.get("OWNER_PSEUDO"), cfg.get("OWNER_PASSWORD")
+            if not email or not pwd:
+                return None
+            user = Session.scalar(select(User).where(func.lower(User.email) == email.lower()))
+            if user is None:
+                names = (cfg.get("OWNER_NAME") or "Administrateur système").split(" ", 1)
+                user = User(email=email.lower(), pseudo=pseudo or sysaccount.SYSTEM_PSEUDO,
+                            password_hash=generate_password_hash(pwd), state="active", email_verified_at=utcnow(),
+                            phone_verified_at=utcnow(), first_name=names[0],
+                            last_name=names[1] if len(names) > 1 else "", phone=clean_phone(cfg.get("OWNER_PHONE")))
+                Session.add(user)
+                Session.flush()
+            user = sysaccount.promote(Session, User, user)
+        if user.is_owner:
+            user.is_owner = False
+        for ra in user.roles:
+            if ra.status != "revoked":
+                ra.status = "revoked"
+        return user
+
+
 def ensure_owner(cfg):
     """Compte de direction défini par DASH_* : promu seulement s'il possède l'email configuré."""
     email, pseudo, pwd = cfg.get("OWNER_EMAIL"), cfg.get("OWNER_PSEUDO"), cfg.get("OWNER_PASSWORD")

@@ -1,15 +1,24 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head, drawer, drawer_button %}
 {% block title %}Avances à justifier{% endblock %}
 {% block main %}
-{% call page_head('Avances à justifier', 'Tout retrait doit être justifié par des achats, des dépenses ou le reversement du reliquat.', url_for('staff.purchases')) %}{% endcall %}
-<div class="card"><div class="card-body"><h3>Nouvelle avance</h3><form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+{% call page_head('Avances à justifier', 'Le gérant demande ; le propriétaire autorise chaque sortie d\'argent. Tout retrait est ensuite justifié (achats, dépenses ou reversement du reliquat).', url_for('staff.purchases')) %}
+  {% if can_buy %}{{ drawer_button('d-avance', 'Demander une avance', 'fa-money-bill-transfer') }}{% endif %}
+{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Bénéficiaire</th><th class="right">Montant</th><th class="right">Utilisé</th><th class="right">Reliquat</th><th>État</th><th></th></tr></thead><tbody>
+  {% for a in advances %}<tr><td>{{ a.number }}<div class="small muted">{{ a.purpose }}</div></td><td>{{ a.beneficiary.display_name }}</td><td class="right">{{ a.amount | fcfa }}</td><td class="right">{{ a.amount_used | fcfa }}</td><td class="right">{{ a.remaining | fcfa }}</td><td>{{ badge(a.status) }}</td>
+    <td>{% if a.status == 'requested' and can_approve %}<div class="row" style="gap:.3rem"><form method="post" data-ajax data-confirm="Autoriser la sortie de {{ a.amount | fcfa }} ?">{{ csrf() }}<input type="hidden" name="action" value="approve"><input type="hidden" name="advance_id" value="{{ a.id }}"><button class="btn btn-sm">Autoriser</button></form>
+      <form method="post" class="row" style="gap:.3rem" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="reject"><input type="hidden" name="advance_id" value="{{ a.id }}"><input name="note" placeholder="Motif du refus" required minlength="3" aria-label="Motif du refus" style="max-width:160px"><button class="btn btn-sm btn-outline">Refuser</button></form></div>
+    {% elif a.status == 'rejected' %}<span class="small muted">{{ a.decision_note }}</span>
+    {% elif a.status == 'open' and can_buy %}<form method="post" class="row" style="gap:.3rem">{{ csrf() }}<input type="hidden" name="action" value="settle"><input type="hidden" name="advance_id" value="{{ a.id }}"><input name="returned" value="{{ a.remaining }}" style="max-width:110px"><select name="return_to">{% for k, v in sources.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="btn btn-sm">Solder</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="7" class="muted">Aucune avance.</td></tr>{% endfor %}</tbody></table></div></div>
+{% if can_buy %}
+{% call drawer('d-avance', 'Demander une avance', 'fa-money-bill-transfer', "Retrait remis à un responsable pour des achats ; il devra être justifié (factures, dépenses ou reversement du reliquat).") %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}
   <div class="grid g3"><div class="field"><label>Montant</label><input name="amount" required inputmode="decimal"></div><div class="field"><label>Source</label><select name="source">{% for k, v in sources.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
   <div class="field"><label>Département</label><select name="department_id">{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
   <div class="field"><label>Fournisseur prévu</label><select name="planned_supplier_id"><option value="">—</option>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div><div class="field"><label>Justificatif du retrait</label><input type="file" name="proof"></div></div>
-  <div class="field"><label>Motif</label><input name="purpose" required></div><button class="btn">Enregistrer</button></form></div></div>
-<div class="card" style="margin-top:1.2rem"><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Bénéficiaire</th><th class="right">Montant</th><th class="right">Utilisé</th><th class="right">Reliquat</th><th>État</th><th></th></tr></thead><tbody>
-  {% for a in advances %}<tr><td>{{ a.number }}<div class="small muted">{{ a.purpose }}</div></td><td>{{ a.beneficiary.display_name }}</td><td class="right">{{ a.amount | fcfa }}</td><td class="right">{{ a.amount_used | fcfa }}</td><td class="right">{{ a.remaining | fcfa }}</td><td>{{ badge(a.status) }}</td>
-    <td>{% if a.status == 'open' %}<form method="post" class="row" style="gap:.3rem">{{ csrf() }}<input type="hidden" name="action" value="settle"><input type="hidden" name="advance_id" value="{{ a.id }}"><input name="returned" value="{{ a.remaining }}" style="max-width:110px"><select name="return_to">{% for k, v in sources.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select><button class="btn btn-sm">Solder</button></form>{% endif %}</td></tr>
-  {% else %}<tr><td colspan="7" class="muted">Aucune avance.</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="field"><label>Motif</label><input name="purpose" required></div><p class="small muted">L'argent ne sort qu'après l'autorisation du propriétaire.</p><button class="btn" type="submit">Envoyer la demande</button></form>
+{% endcall %}
+{% endif %}
 {% endblock %}

@@ -1,17 +1,35 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head, drawer, drawer_button %}
 {% block title %}Crédit client{% endblock %}
 {% block main %}
-{% call page_head('Crédit des clients directs', 'Plafond 5 000 → 150 000 FCFA ; rétrogradation de 5 000 par période de 15 jours de retard.') %}{% endcall %}
+{% set editable = not current_user.is_system %}
+{% call page_head('Crédit des clients directs', 'Plafond 5 000 → 150 000 FCFA ; rétrogradation de 5 000 par période de 15 jours de retard.') %}
+  {% if editable %}{{ drawer_button('d-remboursement', 'Nouveau remboursement', 'fa-money-bill-wave', 'btn btn-outline') }}{{ drawer_button('d-credit', 'Nouveau crédit', 'fa-hand-holding-dollar') }}{% endif %}
+{% endcall %}
 {% if pending %}<div class="card" style="margin-bottom:1.2rem"><div class="card-head"><h3>Demandes d'augmentation</h3></div><div class="table-wrap"><table class="table"><tbody>
   {% for r, acc in pending %}<tr><td>{{ acc.user.display_name }}</td><td>Plafond {{ acc.limit | fcfa }} · série {{ acc.on_time_streak }}/3</td><td><form method="post" class="row" style="gap:.2rem">{{ csrf() }}<input type="hidden" name="request_id" value="{{ r.id }}"><input name="note" placeholder="Analyse"><button class="btn btn-sm btn-success" name="action" value="approve">+5 000</button><button class="btn btn-sm btn-danger" name="action" value="reject">Refuser</button></form></td></tr>{% endfor %}
 </tbody></table></div></div>{% endif %}
-<div class="card" style="margin-bottom:1.2rem"><div class="card-body"><h3>Enregistrer un remboursement</h3><form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="repay">
-  <div class="grid g3"><div class="field"><label>Client (email ou pseudo)</label><input name="customer" required></div><div class="field"><label>Montant</label><input name="amount" required></div>
-  <div class="field"><label>Moyen</label><select name="method"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option></select></div>
-  <div class="field"><label>Point</label><select name="point_id">{% for p in points %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div><div class="field"><label>Réf. transaction</label><input name="transaction_ref"></div><div class="field"><label>Preuve</label><input type="file" name="proof"></div></div>
-  <button class="btn">Enregistrer</button></form></div></div>
 <div class="card">{% if accounts %}<div class="table-wrap"><table class="table"><thead><tr><th>Client</th><th class="right">Plafond</th><th class="right">Dette</th><th>Série</th><th>Périodes de retard</th><th>État</th></tr></thead><tbody>
   {% for a in accounts %}<tr><td>{{ a.user.display_name }}</td><td class="right">{{ a.limit | fcfa }}</td><td class="right">{{ outstanding(a) | fcfa }}</td><td>{{ a.on_time_streak }}/3</td><td>{{ a.delinquency_periods }}</td><td>{{ badge(a.status) }}</td></tr>{% endfor %}
 </tbody></table></div>{% else %}{{ empty('fa-hand-holding-dollar', 'Aucun compte de crédit.') }}{% endif %}</div>
+{% if editable %}
+{% call drawer('d-credit', 'Nouveau crédit', 'fa-hand-holding-dollar', "Un crédit finance un achat d'un client direct opérationnel, rattaché au point : choisissez la vente ou la commande impayée. Le montant ne peut dépasser son crédit disponible.") %}
+  {% if candidates %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="grant">
+    <div class="field"><label for="cr-ref">Vente ou commande à financer</label><select id="cr-ref" name="ref" required>{% for ref, label, rest in candidates %}<option value="{{ ref }}">{{ label }} — reste {{ rest | fcfa }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="cr-amount">Montant (vente uniquement ; vide = reste dû)</label><input id="cr-amount" name="amount" inputmode="decimal" placeholder="Reste dû"></div>
+    <div class="field"><label for="cr-days">Durée (jours, 1 à {{ max_days }})</label><input id="cr-days" name="days" type="number" min="1" max="{{ max_days }}" value="{{ max_days }}"></div>
+    <button class="btn" type="submit">Accorder le crédit</button></form>
+  {% else %}
+  <p class="notice warn">Aucune vente ni commande impayée d'un client direct opérationnel dans votre périmètre. Enregistrez d'abord la vente au point, puis accordez le crédit ici (ou choisissez « crédit » comme moyen de paiement).</p>
+  {% endif %}
+{% endcall %}
+{% call drawer('d-remboursement', 'Nouveau remboursement', 'fa-money-bill-wave', "Affecté au prêt le plus ancien du client.") %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="repay">
+  <div class="grid g3"><div class="field"><label>Client (email ou pseudo)</label><input name="customer" required></div><div class="field"><label>Montant</label><input name="amount" required></div>
+  <div class="field"><label>Moyen</label><select name="method"><option value="cash">Espèces</option><option value="wave">Wave</option><option value="orange_money">Orange Money</option></select></div>
+  <div class="field"><label>Point</label><select name="point_id">{% for p in points %}<option value="{{ p.id }}">{{ p.name }}</option>{% endfor %}</select></div><div class="field"><label>Réf. transaction</label><input name="transaction_ref"></div><div class="field"><label>Preuve</label><input type="file" name="proof"></div></div>
+  <button class="btn" type="submit">Enregistrer le remboursement</button></form>
+{% endcall %}
+{% endif %}
 {% endblock %}

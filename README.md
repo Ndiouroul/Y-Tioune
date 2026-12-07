@@ -2926,3 +2926,83 @@ La plateforme doit relier les opérations physiques aux opérations numériques 
 Chaque produit, chaque mouvement, chaque vente, chaque paiement, chaque dette et chaque dépense doit pouvoir être retrouvé, expliqué et audité.
 
 **La règle centrale de Y-Thioune est simple : aucune marchandise ne doit circuler sans traçabilité, aucun argent ne doit circuler sans justification et aucune opération ne doit échapper au suivi global de l'entreprise.**
+
+# Annexe — Pile de données et préparation de la version 2
+
+*Ajoutée le 2026-12-06. Décision du propriétaire. Règles communes : `readme_cons.md` §35.*
+
+## Trois systèmes de données, propres à Y-Thioune
+
+La pile Docker de Y-Thioune a **ses propres** instances. Aucune base n'est partagée avec un autre projet.
+
+- **PostgreSQL** : la source de vérité, avec une base séparée pour la comptabilité. Toute écriture métier commence ici.
+- **SeaweedFS**, bucket `ytioune-files` : tous les fichiers (images des produits, contrats des commerçants, factures, documents). Ce stockage est toujours actif (`YTI_STORAGE_BACKEND=s3` par défaut). Les fichiers sont servis par l'application après contrôle d'accès. Y-GPU les lit par un lien signé qui expire après 15 minutes (`/media/t`). À l'initialisation, les fichiers de l'ancien stockage local sont repris dans le bucket sans rien écraser.
+- **ArangoDB**, base `ytioune` : les **relations entre entités**. C'est une projection de PostgreSQL, réconciliée par le worker toutes les `GRAPH_SYNC_SECONDS` (300 s par défaut) et reconstructible à tout moment. Une panne d'ArangoDB ne bloque aucune opération.
+
+Identifiants dans `.env` (générés par `socle/integrate_datastack.py`, mode 600) : `YTI_SEAWEED_ACCESS_KEY`, `YTI_SEAWEED_SECRET_KEY`, `YTI_ARANGO_PASSWORD`. La configuration S3 de SeaweedFS (`seaweedfs-s3.local.json`) est générée et n'est pas versionnée. Les sauvegardes chiffrées comprennent PostgreSQL, le bucket et l'export JSONL du graphe.
+
+## Graphe des relations (`services/graph.py`, graphe `ytioune`)
+
+Le graphe ne contient aucune donnée personnelle : ni e-mail, ni téléphone, ni nom de personne, ni adresse, ni coordonnées, ni montant de paiement. Le test `tests/test_graph.py` le vérifie.
+
+Sommets :
+
+| Collection | Table source | Attributs copiés |
+|---|---|---|
+| `users` | `User` | state, commercial_category |
+| `departments` | `Department` | name, code |
+| `communes` | `Commune` | name, code |
+| `quartiers` | `Quartier` | name, code |
+| `points` | `Point` | code, name, active |
+| `merchants` | `Merchant` | kind, activity, status |
+| `contracts` | `MerchantContract` | regime, status, signed_at |
+| `families` | `ProductFamily` | name, category |
+| `products` | `Product` | name, sku, available, archived |
+| `suppliers` | `Supplier` | name, active |
+| `locations` | `StockLocation` | kind, name, active |
+| `orders` | `Order` | number, category, status, created_at |
+| `sales` | `Sale` | number, channel, category, status, created_at |
+
+Arêtes :
+
+| Relation | Sens | Source (clé → clé) |
+|---|---|---|
+| `in_department` | `communes` → `departments` | `Commune` (id → department_id) |
+| `in_commune` | `quartiers` → `communes` | `Quartier` (id → commune_id) |
+| `point_in` | `points` → `quartiers` | `Point` (id → quartier_id) |
+| `affiliated` | `users` → `points` | `Affiliation` (customer_id → point_id) |
+| `is_user` | `merchants` → `users` | `Merchant` (id → user_id) |
+| `merchant_in` | `merchants` → `quartiers` | `Merchant` (id → quartier_id) |
+| `served_by` | `merchants` → `points` | `Merchant` (id → contact_point_id) |
+| `contracted` | `merchants` → `contracts` | `MerchantContract` (merchant_id → id) |
+| `in_family` | `products` → `families` | `Product` (id → family_id) |
+| `supplied` | `suppliers` → `products` | `Lot` (supplier_id → product_id) |
+| `location_of_point` | `locations` → `points` | `StockLocation` (id → point_id) |
+| `location_of_merchant` | `locations` → `merchants` | `StockLocation` (id → merchant_id) |
+| `location_in` | `locations` → `departments` | `StockLocation` (id → department_id) |
+| `stocked` | `locations` → `products` | `StockBalance` (location_id → product_id) |
+| `ordered` | `users` → `orders` | `Order` (customer_id → id) |
+| `order_at` | `orders` → `points` | `Order` (id → point_id) |
+| `contains` | `orders` → `products` | `OrderLine` (order_id → product_id) |
+| `sold_at` | `sales` → `points` | `Sale` (id → point_id) |
+| `sold_to_merchant` | `sales` → `merchants` | `Sale` (id → merchant_id) |
+| `sale_contains` | `sales` → `products` | `SaleLine` (sale_id → product_id) |
+| `fulfils` | `sales` → `orders` | `Sale` (id → order_id) |
+
+Lecture des relations : `graph.neighbors("<collection>", "<id>", depth)`.
+
+## Version 2 : architecture hexagonale
+
+La version 2 réorganisera Y-Thioune en ports et adaptateurs, selon la cible commune de `readme_cons.md` §35.4 :
+- `domain/` : règles métier en Python pur ;
+- `application/` : cas d'usage ;
+- `ports/` : interfaces ;
+- `adapters/` : PostgreSQL, SeaweedFS, ArangoDB, Y-GPU, paiements, e-mail, comptabilité, web.
+
+Pour la migration :
+- le module de stockage actuel devient l'adaptateur SeaweedFS du port `FileStore` ;
+- `services/graph.py` devient la déclaration du graphe côté domaine et l'adaptateur ArangoDB du port `RelationGraph` ;
+- les modules `services/*.py` se répartissent entre `domain/` et `application/` ;
+- les tests actuels restent le filet de sécurité de la migration.
+
+La pile de données ne change pas.

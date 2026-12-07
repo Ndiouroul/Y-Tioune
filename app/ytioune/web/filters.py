@@ -49,6 +49,9 @@ def register(app):
         parts = [p for p in (name or "?").replace("-", " ").split() if p]
         return "".join(p[0] for p in parts[:2]).upper() or "?"
 
+    from ..socle import senegal
+    app.jinja_env.globals["senegal_communes"] = senegal.communes
+
     @app.context_processor
     def inject():
         from ..models import Notification

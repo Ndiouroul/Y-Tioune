@@ -59,3 +59,9 @@
     <div class="row">{{ caller() if caller }}</div>
   </div>
 {% endmacro %}
+
+
+{# Fenêtres modales : macros du socle (templates/socle/drawer.html), réexportées ici. #}
+{% import "socle/drawer.html" as _sd %}
+{% macro drawer_button(id, label, icon='fa-plus', cls='btn') -%}{{ _sd.drawer_button(id, label, icon, cls) }}{%- endmacro %}
+{% macro drawer(id, title, icon='fa-plus', hint='') %}{% set body = caller() %}{% call _sd.drawer(id, title, icon, hint) %}{{ body }}{% endcall %}{% endmacro %}

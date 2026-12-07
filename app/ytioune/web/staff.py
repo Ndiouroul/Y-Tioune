@@ -8,11 +8,12 @@ from flask import Blueprint, Response, abort, flash, g, redirect, render_templat
 from sqlalchemy import func, select
 
 from ..db import Session
-from ..models import (AllocationRequest, AuditLog, CashAdvance, CashSession, ConversionRule, InventoryCount,
+from ..models import (AllocationRequest, AuditLog, CashAdvance, CashSession, ConversionRule, Department, InventoryCount,
                       LimitIncreaseRequest, Order, Packaging, Payment, Point, RoleAssignment, StockLocation, Transfer,
                       User)
-from ..services import (access, accounting_client, cash, catalog, credit, files, gpu, identity, inventory, local, merchants,
-                        orders, organization, payments, procurement, sales, storage)
+from ..services import (access, accounting_client, cash, catalog, credit, files, identity, inventory, local, merchants,
+                        orders, organization, payments, procurement, sales, secretaries, storage)
+from ..services import distribution
 from ..utils import DomainError, NotFound, utcnow
 from .helpers import base_url, form_items, roles_required, staff_required
 
@@ -74,16 +75,17 @@ def organization_page():
     if request.method == "POST":
         kind, f = request.form.get("kind"), request.form
         if kind == "department":
-            organization.create_department(g.user, f.get("name"))
+            organization.create_department(g.user, f.get("name"), f.get("manager_email"), base_url())
         elif kind == "commune":
             organization.create_commune(g.user, f.get("parent_id"), f.get("name"))
         elif kind == "quartier":
             organization.create_quartier(g.user, f.get("parent_id"), f.get("name"))
         elif kind == "point":
-            organization.create_point(g.user, f.get("parent_id"), f)
+            organization.create_point(g.user, f.get("parent_id"), f, request.files.get("photo"))
         flash("Créé.", "success")
         return redirect(url_for("staff.organization_page"))
-    return render_template("staff/organization.html", departments=organization.tree(g.user))
+    return render_template("staff/organization.html", departments=organization.tree(g.user), scopes=_scopes(g.user),
+                           official=organization.available_departments())
 
 
 @bp.route("/points/<point_id>", methods=["GET", "POST"])
@@ -103,9 +105,13 @@ def point_detail(point_id):
 
 # ------------------------------------------------------------------ acteurs (Bot Main, §3)
 def _creatable(user):
+    if getattr(user, "is_system", False):
+        return ["owner"]  # le compte système ne sert qu'à créer le compte propriétaire
     allowed = set()
     for name in access.role_names(user):
         allowed |= set(access.CAN_CREATE.get(name, ()))
+    if access.is_secretary(user):
+        allowed.discard("owner")
     return [r for r in access.ROLES if r in allowed]
 
 
@@ -128,9 +134,30 @@ def _scopes(user):
     return out
 
 
+# Groupes d'acteurs (menus « Agents » et « Responsables ») : rôles affichés et proposés à la création.
+ACTOR_GROUPS = {
+    "agents": ("Agents de terrain", ("field_agent",)),
+    "responsables": ("Responsables", ("owner", "accountant", "department_manager", "commune_manager",
+                                      "quartier_manager", "point_manager")),
+}
+
+
+@bp.route("/agents", methods=["GET", "POST"], endpoint="agents")
+@roles_required("owner", "department_manager", "commune_manager", "quartier_manager")
+def agents():
+    return actors(group="agents")
+
+
+@bp.route("/responsables", methods=["GET", "POST"], endpoint="managers")
+@roles_required("owner", "department_manager", "commune_manager", "quartier_manager")
+def managers():
+    return actors(group="responsables")
+
+
 @bp.route("/acteurs", methods=["GET", "POST"])
 @roles_required("owner", "department_manager", "commune_manager", "quartier_manager", "field_agent")
-def actors():
+def actors(group=None):
+    group_label, group_roles = ACTOR_GROUPS.get(group, (None, None))
     if request.method == "POST":
         action = request.form.get("action")
         if action == "customer":
@@ -154,7 +181,7 @@ def actors():
             identity.validate_role(g.user, _get(RoleAssignment, request.form.get("assignment_id"), "Rôle"),
                                    action == "validate")
             flash("Décision enregistrée.", "success")
-        return redirect(url_for("staff.actors"))
+        return redirect(url_for({"agents": "staff.agents", "responsables": "staff.managers"}.get(group, "staff.actors")))
     q = (request.args.get("q") or "").strip().lower()
     users = []
     if access.has_role(g.user, *MANAGERS):
@@ -167,9 +194,33 @@ def actors():
     else:
         users = Session.scalars(select(User).where(User.created_by_id == g.user.id)
                                 .order_by(User.created_at.desc()).limit(300)).all()
-    return render_template("staff/actors.html", users=users, creatable=_creatable(g.user), scopes=_scopes(g.user),
-                           pending=_pending_roles(g.user), states=identity.STATES, q=q,
-                           can_create_customer=access.has_role(g.user, "field_agent", "quartier_manager", "owner"))
+    creatable = _creatable(g.user)
+    if group_roles:
+        users = [u for u in users if any(r.role in group_roles and r.status != "revoked" for r in u.roles)]
+        creatable = [r for r in creatable if r in group_roles]
+    return render_template("staff/actors.html", users=users, creatable=creatable, scopes=_scopes(g.user),
+                           pending=_pending_roles(g.user), states=identity.STATES, q=q, group=group,
+                           group_label=group_label,
+                           can_create_customer=not group and not g.user.is_system
+                           and access.has_role(g.user, "field_agent", "quartier_manager", "owner"))
+
+
+@bp.route("/secretaires", methods=["GET", "POST"])
+@roles_required(*secretaries.BOSS_ROLES)
+def secretaries_page():
+    """Comptes secrétaires du responsable (le propriétaire voit tous les comptes secrétaires)."""
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "create":
+            user, _ = secretaries.create(g.user, request.form.get("email"), request.form.get("source"), base_url())
+            flash(f"Compte secrétaire créé : un lien d'activation a été envoyé à {user.email}."
+                  if user.state == "pending_activation" else f"{user.email} est désormais votre secrétaire.", "success")
+        elif action == "revoke":
+            secretaries.revoke(g.user, request.form.get("assignment_id"), request.form.get("reason", ""))
+            flash("Accès de secrétaire retiré.", "success")
+        return redirect(url_for("staff.secretaries_page"))
+    return render_template("staff/secretaries.html", rows=secretaries.listing(g.user),
+                           sources=secretaries.sources(g.user), states=identity.STATES)
 
 
 @bp.route("/acteurs/<user_id>", methods=["GET", "POST"])
@@ -199,6 +250,45 @@ def actor_detail(user_id):
     return render_template("staff/actor.html", target=target, full=full, states=identity.STATES,
                            affiliations=identity.affiliations(target), scopes=_scopes(g.user),
                            label=access.scope_label, can_manage=identity.can_manage_user(g.user, target))
+
+
+# ------------------------------------------------------------------ produits génériques
+@bp.route("/produits", methods=["GET", "POST"])
+@staff_required
+def products_page():
+    """Produits génériques (nom + unité) : utilisés sur les factures d'achat ; réels dès leur première entrée en stock."""
+    if request.method == "POST":
+        if request.form.get("action") == "family":
+            catalog.create_family(g.user, request.form.get("name"), request.form.get("category"))
+            flash("Famille créée.", "success")
+        elif request.form.get("action") == "update":
+            p = catalog.get(request.form.get("product_id"))
+            catalog.update_product(g.user, p, request.form, request.files.get("image"))
+            flash(f"Produit mis à jour : {p.name}.", "success")
+        else:
+            p = catalog.create_generic(g.user, request.form, request.files.get("image"))
+            flash(f"Produit générique créé : {p.name} ({p.stock_unit}).", "success")
+        return redirect(url_for("staff.products_page"))
+    q = request.args.get("q", "")
+    return render_template("staff/products.html", generics=catalog.search(q, generic=True, limit=1000),
+                           real=catalog.search(q, generic=False, limit=1000), families=catalog.families(),
+                           units=catalog.units(), can_edit=catalog.can_edit(g.user),
+                           can_modify=catalog.can_modify(g.user), q=q)
+
+
+# ------------------------------------------------------------------ points de vente
+@bp.route("/points-de-vente", methods=["GET", "POST"])
+@roles_required(*MANAGERS)
+def points_page():
+    if request.method == "POST":
+        point = organization.create_point(g.user, request.form.get("quartier_id"), request.form,
+                                          request.files.get("photo"))
+        flash(f"Point de vente créé : {point.name}.", "success")
+        return redirect(url_for("staff.points_page"))
+    scopes = _scopes(g.user)
+    points = [(pt, q, c, d) for d in organization.tree(g.user) for c in d.communes for q in c.quartiers
+              for pt in q.points if access.scope_covers(g.user, "point", pt.id)]
+    return render_template("staff/points.html", points=points, quartiers=scopes["quartier"])
 
 
 # ------------------------------------------------------------------ catalogue (§4, §5, §7)
@@ -240,8 +330,8 @@ def product_detail(product_id):
                            packagings=Session.scalars(select(Packaging).where(Packaging.product_id == p.id)).all(),
                            conversions=Session.scalars(select(ConversionRule).where(
                                ConversionRule.from_product_id == p.id)).all(),
-                           products=catalog.search(limit=1000), total=catalog.total_stock(p.id),
-                           can_edit=catalog.can_edit(g.user))
+                           products=catalog.search(limit=1000, generic=None), total=catalog.total_stock(p.id),
+                           can_edit=catalog.can_modify(g.user), lots=inventory.lots_in_stock(p.id))
 
 
 @bp.route("/catalogue/<product_id>/etiquette")
@@ -271,6 +361,9 @@ def purchases():
         if action == "supplier":
             procurement.create_supplier(g.user, request.form)
             flash("Fournisseur ajouté.", "success")
+        elif action == "new":
+            inv = procurement.new_draft(g.user)
+            return redirect(url_for("staff.purchase_detail", invoice_id=inv.id))
         elif action == "invoice":
             from ..accounting.ledger import parse_day
             inv = procurement.create_invoice(g.user, request.form.get("supplier_id"), request.form.get("location_id"),
@@ -279,7 +372,10 @@ def purchases():
             return redirect(url_for("staff.purchase_detail", invoice_id=inv.id))
         return redirect(url_for("staff.purchases"))
     return render_template("staff/purchases.html", invoices=procurement.invoices(g.user, request.args.get("statut")),
-                           suppliers=procurement.suppliers(), locations=procurement.central_locations(g.user))
+                           suppliers=procurement.suppliers(), locations=procurement.central_locations(g.user),
+                           can_buy=_can_buy(), can_approve=procurement.can_approve(g.user),
+                           departments_open=Session.scalar(select(func.count()).select_from(Department)),
+                           to_approve=[i for i in procurement.invoices(g.user, "submitted")])
 
 
 @bp.route("/achats/<invoice_id>", methods=["GET", "POST"])
@@ -288,17 +384,38 @@ def purchase_detail(invoice_id):
     inv = procurement.get_invoice(invoice_id, g.user)
     if request.method == "POST":
         action = request.form.get("action")
-        if action == "line":
+        if action == "supplier":
+            sup = procurement.set_supplier(g.user, inv, request.form)
+            flash(f"Fournisseur : {sup.name}.", "success")
+        elif action == "details":
+            procurement.set_details(g.user, inv, request.form)
+            flash("Informations de la facture enregistrées.", "success")
+        elif action == "document":
+            procurement.attach_document(g.user, inv, _proof("document"))
+            flash("Pièce jointe ajoutée.", "success")
+        elif action == "line":
             procurement.add_line(g.user, inv, request.form)
+            flash("Produit ajouté à la facture.", "success")
         elif action == "remove_line":
             procurement.remove_line(g.user, inv, request.form.get("line_id"))
         elif action == "expense":
             procurement.add_expense(g.user, inv, request.form.get("kind"), request.form.get("amount"),
                                     request.form.get("label"))
-        elif action == "validate":
+        elif action == "submit":
             doc = _proof("document")
-            _, created = procurement.validate_invoice(g.user, inv, [doc] if doc else None)
-            flash("Facture validée : stock alimenté." if created else "Facture déjà validée.", "success")
+            inv, created = procurement.submit_invoice(g.user, inv, [doc] if doc else None)
+            if inv.status == "validated":
+                flash("Facture enregistrée : stock du département chargé et comptabilité mise à jour.", "success")
+            else:
+                flash("Facture soumise au propriétaire : le stock sera chargé dès son autorisation." if created
+                      else "Facture déjà soumise.", "success")
+        elif action == "approve":
+            _, created = procurement.validate_invoice(g.user, inv)
+            flash("Achat autorisé : stock chargé et comptabilité mise à jour." if created
+                  else "Achat déjà autorisé.", "success")
+        elif action == "reject":
+            procurement.reject_invoice(g.user, inv, request.form.get("reason", ""))
+            flash("Achat refusé : la facture revient au gérant.", "success")
         elif action == "cancel":
             procurement.cancel_invoice(g.user, inv, request.form.get("reason", ""))
         elif action == "pay":
@@ -307,24 +424,91 @@ def purchase_detail(invoice_id):
             flash("Règlement enregistré.", "success")
         return redirect(url_for("staff.purchase_detail", invoice_id=inv.id))
     return render_template("staff/purchase.html", inv=inv, products=procurement.products_for_purchase(),
-                           packagings=Session.scalars(select(Packaging)).all(), expense_kinds=procurement.EXPENSE_KINDS,
-                           sources=procurement.SOURCES, advances=procurement.advances(g.user, "open"))
+                           expense_kinds=procurement.EXPENSE_KINDS, sources=procurement.SOURCES,
+                           advances=procurement.advances(g.user, "open"), suppliers=procurement.suppliers(),
+                           locations=procurement.central_locations(g.user), units=catalog.units(),
+                           purchase_units=procurement.PURCHASE_UNITS, can_buy=_can_buy(inv),
+                           can_approve=procurement.can_approve(g.user))
+
+
+def _can_buy(inv=None):
+    try:
+        procurement._require_buyer(g.user, inv.location.department_id if inv else None)
+        return not g.user.is_system
+    except Exception:
+        return False
 
 
 @bp.route("/avances", methods=["GET", "POST"])
 @roles_required(*SUPPLY, "accountant")
 def advances():
     if request.method == "POST":
-        if request.form.get("action") == "settle":
+        if request.form.get("action") in ("approve", "reject"):
+            procurement.decide_advance(g.user, _get(CashAdvance, request.form.get("advance_id"), "Avance"),
+                                       request.form.get("action") == "approve", request.form.get("note", ""))
+            flash("Décision enregistrée.", "success")
+        elif request.form.get("action") == "settle":
             procurement.settle_advance(g.user, _get(CashAdvance, request.form.get("advance_id"), "Avance"),
                                        request.form.get("returned"), request.form.get("return_to"))
             flash("Avance soldée.", "success")
         else:
-            procurement.issue_advance(g.user, request.form, _proof())
-            flash("Avance enregistrée.", "success")
+            adv = procurement.issue_advance(g.user, request.form, _proof())
+            flash("Avance enregistrée." if adv.status == "open" else
+                  "Avance demandée : le propriétaire doit l'autoriser avant toute sortie d'argent.", "success")
         return redirect(url_for("staff.advances"))
     return render_template("staff/advances.html", advances=procurement.advances(g.user), sources=procurement.SOURCES,
-                           departments=organization.tree(g.user), suppliers=procurement.suppliers())
+                           departments=organization.tree(g.user), suppliers=procurement.suppliers(),
+                           can_buy=_can_buy(), can_approve=procurement.can_approve(g.user))
+
+
+# ------------------------------------------------------------------ chaîne verticale du stock
+@bp.route("/repartition", methods=["GET", "POST"])
+@roles_required("owner", "department_manager", "commune_manager", "quartier_manager", "point_manager", "accountant")
+def distribution_page():
+    """Département → communes → quartiers : envois dédiés, demandes de réassort, réceptions, traçabilité."""
+    if request.method == "POST":
+        action, f = request.form.get("action"), request.form
+        if action == "send":
+            src = distribution.get_level(f.get("source_id"), g.user)
+            dest = distribution.get_level(f.get("destination_id"), g.user) if f.get("destination_id") else None
+            if dest is None:
+                raise DomainError("Choisissez le destinataire.")
+            tr = distribution.send(g.user, src, dest, form_items(), f.get("note"), f.get("transport", ""),
+                                   f.get("carrier", ""))
+            flash(f"Envoi {tr.number} expédié vers {dest.name} : réception à confirmer par le destinataire.",
+                  "success")
+        elif action == "request":
+            loc = distribution.get_level(f.get("location_id"), g.user)
+            req = distribution.request_restock(g.user, loc, form_items(), f.get("note"))
+            flash(f"Demande {req.number} envoyée au niveau supérieur.", "success")
+        elif action == "fulfill":
+            req = distribution.get_request(f.get("request_id"))
+            quantities = {pid: f.get(f"q_{pid}") for pid in (i["product_id"] for i in req.items)
+                          if f.get(f"q_{pid}") not in (None, "")}
+            tr = distribution.fulfill(g.user, req, quantities, f.get("note", ""), f.get("transport", ""),
+                                      f.get("carrier", ""))
+            flash(f"Demande honorée : envoi {tr.number} expédié.", "success")
+        elif action == "reject":
+            distribution.reject(g.user, distribution.get_request(f.get("request_id")), f.get("note", ""))
+            flash("Demande refusée.", "success")
+        elif action == "receive":
+            tr = distribution.get_transfer(f.get("transfer_id"))
+            received = {l.id: f.get(f"r_{l.id}") for l in tr.lines if f.get(f"r_{l.id}") not in (None, "")}
+            distribution.receive(g.user, tr, received, f.get("note", ""))
+            flash(f"Réception de {tr.number} confirmée.", "success")
+        return redirect(url_for("staff.distribution_page"))
+    managed = distribution.managed_levels(g.user)
+    visible = distribution.visible_levels(g.user)
+    return render_template("staff/distribution.html", managed=managed, visible=visible,
+                           children={l.id: organization.child_locations(l) for l in managed},
+                           parents={l.id: organization.parent_location(l) for l in managed},
+                           stock={l.id: distribution.stock_of(l) for l in visible},
+                           products=procurement.products_for_purchase(),
+                           incoming=distribution.incoming_transfers(managed),
+                           to_serve=distribution.pending_requests(managed, as_supplier=True),
+                           mine=distribution.pending_requests(managed, as_supplier=False),
+                           trace=distribution.trace(visible), transports=distribution.TRANSPORTS,
+                           levels=distribution.LEVELS, catalog_get=catalog.get)
 
 
 # ------------------------------------------------------------------ stocks (§8)
@@ -359,11 +543,8 @@ def location_detail(location_id):
             flash(f"Conditionnement : {consumed} consommés, {produced} produits.", "success")
         elif action == "ship":
             dest = _get(StockLocation, request.form.get("destination_id"), "Destination")
-            access.require(dest in inventory.locations_for(g.user) or access.has_role(g.user, *SUPPLY),
-                           "Destination hors de votre périmètre.")
-            inventory._require_location_access(g.user, loc)
-            items = [(catalog.get(p), q) for p, q in form_items()]
-            tr = inventory.ship(g.user, loc, dest, items, request.form.get("note"))
+            tr = distribution.send(g.user, loc, dest, form_items(), request.form.get("note"),
+                                   request.form.get("transport", ""), request.form.get("carrier", ""))
             flash(f"Transfert {tr.number} expédié.", "success")
         elif action == "count":
             count = inventory.open_count(g.user, loc, participants=request.form.get("participants"),
@@ -374,7 +555,7 @@ def location_detail(location_id):
                            movements=inventory.movements(loc.id, limit=100), kinds=inventory.KINDS,
                            destinations=[l for l in Session.scalars(select(StockLocation).where(
                                StockLocation.active.is_(True), StockLocation.kind.in_(("central", "point")))) if l.id != loc.id],
-                           rules=inventory.conversion_rules(), products=catalog.search(limit=1000),
+                           rules=inventory.conversion_rules(), products=catalog.search(limit=1000, generic=None),
                            counts=Session.scalars(select(InventoryCount).where(InventoryCount.location_id == loc.id)
                                                   .order_by(InventoryCount.created_at.desc()).limit(20)).all())
 
@@ -480,7 +661,7 @@ def pos(point_id):
         return redirect(url_for("staff.sale_detail", sale_id=sale.id))
     loc = organization.location_for_point(point.id)
     return render_template("staff/pos.html", point=point, balances=inventory.balances(loc.id, only_positive=True),
-                           methods={k: v for k, v in payments.METHODS.items() if k != "gpu_wallet"},
+                           methods=payments.METHODS,
                            can_discount=access.has_role(g.user, *sales.DISCOUNT_ROLES))
 
 
@@ -512,7 +693,7 @@ def sale_detail(sale_id):
             flash("Vente annulée.", "success")
         return redirect(url_for("staff.sale_detail", sale_id=sale.id))
     return render_template("staff/sale.html", sale=sale, payments=payments.for_sale(sale.id),
-                           methods={k: v for k, v in payments.METHODS.items() if k != "gpu_wallet"},
+                           methods=payments.METHODS,
                            remaining=sale.total - payments.confirmed_total(sale_id=sale.id)
                            - payments.pending_total(sale_id=sale.id),
                            invoice_url=sales.invoice_url(sale.invoice) if sale.invoice else "",
@@ -593,7 +774,7 @@ def expenses():
 @roles_required(*MANAGERS, "point_manager", "accountant")
 def merchants_list():
     if request.method == "POST":
-        m = merchants.recruit(g.user, request.form, base_url(), _proof("contract"))
+        m = merchants.recruit(g.user, request.form, base_url(), _proof("contract"), request.files.get("photo"))
         flash(f"Commerçant {m.business_name} enregistré.", "success")
         return redirect(url_for("staff.merchant_detail", merchant_id=m.id))
     scopes = _scopes(g.user)
@@ -663,10 +844,14 @@ def credit_page():
             credit.record_repayment(g.user, customer, f.get("amount"), f.get("method"), f.get("point_id"),
                                     f.get("transaction_ref", ""), _proof())
             flash("Remboursement enregistré.", "success")
+        elif action == "grant":
+            pay = credit.grant(g.user, f.get("ref"), f.get("amount") or None, f.get("days") or None)
+            flash(f"Crédit accordé : {pay.amount} FCFA.", "success")
         return redirect(url_for("staff.credit_page"))
     return render_template("staff/credit.html", accounts=credit.accounts_in_scope(g.user),
                            pending=credit.pending_increases(g.user), statuses=credit.STATUSES,
-                           outstanding=credit.outstanding, points=access.managed_points(g.user, POINT_ROLES))
+                           outstanding=credit.outstanding, points=access.managed_points(g.user, POINT_ROLES),
+                           candidates=credit.candidates(g.user), max_days=credit.MAX_DAYS)
 
 
 # ------------------------------------------------------------------ comptabilité (service indépendant, §16)
@@ -740,6 +925,8 @@ def controls():
 def backups_page():
     """Sauvegardes chiffrées et tests de restauration (readme_cons §26)."""
     from ..services import platform
+    if not g.user.is_system:  # administrateur système (dashwood) uniquement
+        abort(404)
     if request.method == "POST":
         platform.request_action(g.user, request.form.get("action", ""), request.form.get("name", ""))
         flash("Demande transmise au worker de sauvegarde.", "success")
@@ -774,17 +961,6 @@ def devices():
     locs = [organization.location_for_point(p.id) for p in points]
     return render_template("staff/devices.html", devices=local.devices(g.user), locations=[l for l in locs if l],
                            token=token)
-
-
-@bp.route("/retraits-gpu", methods=["GET", "POST"])
-@roles_required("owner", "accountant")
-def gpu_withdrawals():
-    if request.method == "POST":
-        gpu.process_withdrawal(g.user, request.form.get("withdrawal_id"), request.form.get("outcome"),
-                               request.form.get("receipt", ""), request.form.get("note", ""))
-        flash("Retrait mis à jour.", "success")
-        return redirect(url_for("staff.gpu_withdrawals"))
-    return render_template("staff/gpu_withdrawals.html", items=gpu.withdrawals(status=request.args.get("statut")))
 
 
 @bp.route("/fichier/<path:key>")

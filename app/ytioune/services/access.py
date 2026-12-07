@@ -6,7 +6,7 @@ Les fonctions *_in_scope renvoient None quand l'utilisateur voit tout (périmèt
 from sqlalchemy import select
 
 from ..db import Session
-from ..models import Commune, Department, Merchant, Point, Quartier
+from ..models import Commune, Department, Merchant, Point, Quartier, RoleAssignment, User
 from ..utils import Forbidden, utcnow
 
 ROLES = {
@@ -33,19 +33,44 @@ CAN_CREATE = {
 }
 CATEGORIES = {"direct": "Client direct", "transformer": "Revendeur transformateur", "reseller": "Revendeur direct"}
 MANAGERS = ("owner", "department_manager", "commune_manager", "quartier_manager")
+# Achats, factures et stock du département : le gérant (et sa secrétaire), et le propriétaire qui peut tout faire
+# lui-même tant qu'il n'a pas recruté. Les achats du gérant attendent l'accord du propriétaire (procurement).
 SUPPLY_ROLES = ("owner", "department_manager")
+
+
+def _live(r, now):
+    return r.status == "active" and (r.expires_at is None or r.expires_at > now)
+
+
+def _delegation_ok(r, now):
+    """Rôle de secrétaire : valable tant que le responsable et son rôle source restent actifs."""
+    if not r.delegate_of_id:
+        return True
+    boss = Session.get(User, r.delegate_of_id)
+    if not boss or boss.state in ("disabled", "suspended", "closed"):
+        return False
+    if r.delegated_from_id:
+        src = Session.get(RoleAssignment, r.delegated_from_id)
+        return bool(src) and not src.delegate_of_id and src.user_id == boss.id and _live(src, now)
+    return r.role == "owner" and bool(boss.is_owner)
 
 
 def active_roles(user):
     if not user:
         return []
     now = utcnow()
-    return [r for r in user.roles if r.status == "active" and (r.expires_at is None or r.expires_at > now)]
+    return [r for r in user.roles if _live(r, now) and _delegation_ok(r, now)]
+
+
+def is_secretary(user):
+    return bool(user) and any(r.delegate_of_id and r.status != "revoked" for r in user.roles)
 
 
 def role_names(user):
     names = {r.role for r in active_roles(user)}
-    if user is not None and user.is_owner:
+    if user is not None and (user.is_owner or getattr(user, "is_system", False)):
+        # Compte système « dashwood » : visibilité de la direction, en lecture seule (sauf création du propriétaire,
+        # voir ytioune.__init__._system_read_only).
         names.add("owner")
     return names
 
@@ -58,7 +83,7 @@ def is_global(user, *roles):
     """Périmètre global (direction, ou comptable si autorisé explicitement)."""
     if user is None:
         return False
-    if user.is_owner:
+    if user.is_owner or getattr(user, "is_system", False):
         return True
     allowed = set(roles) or {"owner"}
     return any(r.scope_type == "global" and r.role in allowed for r in active_roles(user))

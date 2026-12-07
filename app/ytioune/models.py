@@ -49,6 +49,9 @@ class User(Base):
     # Catégorie commerciale : direct | transformer | reseller (§7.1)
     commercial_category: Mapped[str] = mapped_column(String(16), default="direct")
     is_owner: Mapped[bool] = mapped_column(Boolean, default=False)  # propriétaire de la plateforme
+    # Compte de l'administrateur système « dashwood » : créé au bootstrap, protégé, invisible (socle/sysaccount).
+    is_system: Mapped[bool] = mapped_column(Boolean, default=False)
+    photo: Mapped[str] = mapped_column(String(255), default="")  # photo de profil (privée : /compte/photo/…)
     first_name: Mapped[str] = mapped_column(String(80), default="")
     last_name: Mapped[str] = mapped_column(String(80), default="")
     address: Mapped[str] = mapped_column(String(255), default="")
@@ -66,7 +69,8 @@ class User(Base):
     @property
     def display_name(self):
         name = f"{self.first_name} {self.last_name}".strip()
-        return name or self.pseudo or self.email
+        from .socle import sysaccount
+        return sysaccount.display_name(self, name or self.pseudo or self.email)
 
     @property
     def is_operational(self):
@@ -92,6 +96,9 @@ class PhoneVerification(Base):
     phone: Mapped[str] = mapped_column(String(30))
     code_hash: Mapped[str] = mapped_column(String(64))
     status: Mapped[str] = mapped_column(String(12), default="pending")  # pending|verified|expired|failed
+    # Canal d'envoi du code : whatsapp | sms | email | dev. « email » ne prouve pas la possession du numéro
+    # (repli temporaire) : ces vérifications peuvent être redemandées par WhatsApp.
+    channel: Mapped[str] = mapped_column(String(12), default="")
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     expires_at = mapped_column(DateTime, nullable=False)
     verified_at = mapped_column(DateTime, nullable=True)
@@ -110,6 +117,9 @@ class RoleAssignment(Base):
     granted_by_id: Mapped[str | None] = fk("users.id")
     expires_at = mapped_column(DateTime, nullable=True)  # rôle temporaire (readme_cons §21)
     validated_by_id: Mapped[str | None] = fk("users.id")
+    # Compte secrétaire : rôle délégué par un responsable (« boss ») ; mêmes droits, tant que le rôle source vit.
+    delegate_of_id: Mapped[str | None] = fk("users.id")
+    delegated_from_id: Mapped[str | None] = fk("user_roles.id")  # None : délégation du propriétaire (is_owner)
     started_at = created()
     ended_at = mapped_column(DateTime, nullable=True)
 
@@ -175,6 +185,7 @@ class Point(Base):
     wave_account: Mapped[str] = mapped_column(String(40), default="")
     orange_money_account: Mapped[str] = mapped_column(String(40), default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    photo: Mapped[str] = mapped_column(String(255), default="")  # photo du point (publique, /media/points/…)
     created_at = created()
     quartier = relationship("Quartier", back_populates="points")
 
@@ -223,6 +234,8 @@ class Product(Base):
     barcode: Mapped[str | None] = mapped_column(String(32), unique=True, nullable=True)
     description: Mapped[str] = mapped_column(Text, default="")
     image: Mapped[str] = mapped_column(String(255), default="")
+    # Analyse par l'IA de Y-GPU (proposition d'aide à la décision, jamais une décision) : socle.ai_review
+    ai_review: Mapped[dict] = mapped_column(JSON, default=dict)
     stock_unit: Mapped[str] = mapped_column(String(16), ForeignKey("product_units.code"))
     sale_unit: Mapped[str] = mapped_column(String(16), ForeignKey("product_units.code"))
     sale_factor: Mapped[Decimal] = mapped_column(QTY, default=Decimal("1"))  # unités de stock par unité de vente
@@ -232,10 +245,17 @@ class Product(Base):
     avg_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4), default=ZERO)  # coût moyen pondéré / unité de stock
     available: Mapped[bool] = mapped_column(Boolean, default=True)  # disponibilité commerciale
     archived: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Produit générique (modèle : nom + unité) tant qu'aucun stock n'est entré ; devient un produit réel, visible au
+    # catalogue, à la première entrée de stock (facture d'achat validée, conditionnement, ajustement).
+    realized_at = mapped_column(DateTime, nullable=True)
     created_at = created()
     updated_at = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     family = relationship("ProductFamily", back_populates="products")
+
+    @property
+    def is_generic(self):
+        return self.realized_at is None
     packagings = relationship("Packaging", back_populates="product", order_by="Packaging.factor")
 
     def price_for(self, category):
@@ -305,7 +325,10 @@ class CashAdvance(Base):
     purpose: Mapped[str] = mapped_column(Text)
     planned_supplier_id: Mapped[str | None] = fk("suppliers.id")
     proof: Mapped[str] = mapped_column(String(255), default="")
-    status: Mapped[str] = mapped_column(String(12), default="open")  # open | settled
+    status: Mapped[str] = mapped_column(String(12), default="open")  # requested | open | settled | rejected
+    approved_by_id: Mapped[str | None] = fk("users.id")
+    approved_at = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(Text, default="")
     amount_used: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     amount_returned: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     created_by_id: Mapped[str | None] = fk("users.id")
@@ -323,17 +346,23 @@ class PurchaseInvoice(Base):
     __tablename__ = "purchase_invoices"
     id: Mapped[str] = pk("pi_")
     number: Mapped[str] = mapped_column(String(24), unique=True)
-    supplier_id: Mapped[str] = fk("suppliers.id", nullable=False)
+    supplier_id: Mapped[str | None] = fk("suppliers.id")  # choisi sur la facture ; obligatoire à la validation
     location_id: Mapped[str] = fk("stock_locations.id", nullable=False)
     invoice_date = mapped_column(Date, nullable=False)
     supplier_reference: Mapped[str] = mapped_column(String(60), default="")
-    status: Mapped[str] = mapped_column(String(12), default="draft")  # draft | validated | cancelled
+    # draft → submitted (soumise au propriétaire) → validated (autorisée : stock chargé) | cancelled
+    status: Mapped[str] = mapped_column(String(12), default="draft")
     notes: Mapped[str] = mapped_column(Text, default="")
+    submitted_by_id: Mapped[str | None] = fk("users.id")
+    submitted_at = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(Text, default="")
     goods_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     expenses_total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     total: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     amount_paid: Mapped[Decimal] = mapped_column(MONEY, default=ZERO)
     documents: Mapped[list] = mapped_column(JSON, default=list)
+    # Analyse par l'IA de Y-GPU (proposition d'aide à la décision, jamais une décision) : socle.ai_review
+    ai_review: Mapped[dict] = mapped_column(JSON, default=dict)
     created_by_id: Mapped[str | None] = fk("users.id")
     validated_by_id: Mapped[str | None] = fk("users.id")
     validated_at = mapped_column(DateTime, nullable=True)
@@ -365,6 +394,7 @@ class PurchaseLine(Base):
     new_reseller_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     lot_ref: Mapped[str] = mapped_column(String(40), default="")
     notes: Mapped[str] = mapped_column(String(255), default="")
+    sale_unit: Mapped[str] = mapped_column(String(16), default="")  # unité de vente déclarée sur la ligne
     invoice = relationship("PurchaseInvoice", back_populates="lines")
     product = relationship("Product")
 
@@ -388,8 +418,27 @@ class Lot(Base):
     quantity: Mapped[Decimal] = mapped_column(QTY)
     unit_cost: Mapped[Decimal] = mapped_column(Numeric(14, 4))
     supplier_id: Mapped[str | None] = fk("suppliers.id")
+    # Prix de vente propres au lot (par unité de vente) : vendu en premier tant qu'il en reste (FIFO).
+    direct_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    transformer_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
+    reseller_price: Mapped[Decimal | None] = mapped_column(MONEY, nullable=True)
     received_at = created()
     product = relationship("Product")
+
+    def price_for(self, category):
+        value = getattr(self, {"transformer": "transformer_price", "reseller": "reseller_price"}.get(
+            category, "direct_price"))
+        return value if value is not None and value > 0 else self.product.price_for(category)
+
+
+class LotBalance(Base):
+    """Quantité d'un lot dans un emplacement (unité de stock) : les sorties consomment le plus ancien d'abord."""
+    __tablename__ = "lot_balances"
+    location_id: Mapped[str] = mapped_column(String(32), ForeignKey("stock_locations.id"), primary_key=True)
+    lot_id: Mapped[str] = mapped_column(String(32), ForeignKey("purchase_lots.id"), primary_key=True)
+    product_id: Mapped[str] = mapped_column(String(32), ForeignKey("products.id"), index=True)
+    quantity: Mapped[Decimal] = mapped_column(QTY, default=ZERO)
+    lot = relationship("Lot")
 
 
 class SupplierPayment(Base):
@@ -409,9 +458,12 @@ class StockLocation(Base):
     """Emplacement : stock central (département), point, commerçant, transit (§8.1)."""
     __tablename__ = "stock_locations"
     id: Mapped[str] = pk("loc_")
-    kind: Mapped[str] = mapped_column(String(10), index=True)  # central | point | merchant | transit
+    # central (département) → commune → quartier → point (à la commande) ; merchant ; transit
+    kind: Mapped[str] = mapped_column(String(10), index=True)
     name: Mapped[str] = mapped_column(String(160))
     department_id: Mapped[str | None] = fk("departments.id")
+    commune_id: Mapped[str | None] = fk("communes.id")
+    quartier_id: Mapped[str | None] = fk("neighborhoods.id")
     point_id: Mapped[str | None] = fk("distribution_points.id")
     merchant_id: Mapped[str | None] = fk("merchants.id")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -480,6 +532,9 @@ class Transfer(Base):
     order_id: Mapped[str | None] = fk("orders.id")
     allocation_id: Mapped[str | None] = fk("merchant_allocations.id")
     note: Mapped[str] = mapped_column(String(255), default="")
+    transport: Mapped[str] = mapped_column(String(40), default="")  # comment : moyen d'acheminement
+    carrier: Mapped[str] = mapped_column(String(120), default="")  # par qui (chauffeur, transporteur…)
+    request_id: Mapped[str | None] = fk("stock_requests.id")
     created_by_id: Mapped[str | None] = fk("users.id")
     received_by_id: Mapped[str | None] = fk("users.id")
     created_at = created()
@@ -487,6 +542,28 @@ class Transfer(Base):
     source = relationship("StockLocation", foreign_keys=[source_id])
     destination = relationship("StockLocation", foreign_keys=[destination_id])
     lines = relationship("TransferLine", back_populates="transfer", cascade="all, delete-orphan")
+    created_by = relationship("User", foreign_keys=[created_by_id])
+    received_by = relationship("User", foreign_keys=[received_by_id])
+
+
+class StockRequest(Base):
+    """Demande de réassort d'un niveau inférieur (commune, quartier) à son niveau supérieur."""
+    __tablename__ = "stock_requests"
+    id: Mapped[str] = pk("srq_")
+    number: Mapped[str] = mapped_column(String(24), unique=True)
+    requester_location_id: Mapped[str] = fk("stock_locations.id", nullable=False)
+    supplier_location_id: Mapped[str] = fk("stock_locations.id", nullable=False)
+    items: Mapped[list] = mapped_column(JSON, default=list)  # [{product_id, quantity}]
+    note: Mapped[str] = mapped_column(Text, default="")
+    status: Mapped[str] = mapped_column(String(12), default="pending")  # pending | fulfilled | rejected
+    requested_by_id: Mapped[str | None] = fk("users.id")
+    decided_by_id: Mapped[str | None] = fk("users.id")
+    decided_at = mapped_column(DateTime, nullable=True)
+    decision_note: Mapped[str] = mapped_column(Text, default="")
+    created_at = created()
+    requester = relationship("StockLocation", foreign_keys=[requester_location_id])
+    supplier = relationship("StockLocation", foreign_keys=[supplier_location_id])
+    requested_by = relationship("User", foreign_keys=[requested_by_id])
 
 
 class TransferLine(Base):
@@ -764,6 +841,7 @@ class Merchant(Base):
     user_id: Mapped[str] = fk("users.id", nullable=False)
     kind: Mapped[str] = mapped_column(String(12))  # reseller | transformer
     business_name: Mapped[str] = mapped_column(String(160))
+    photo: Mapped[str] = mapped_column(String(255), default="")  # photo du commerce (privée)
     activity: Mapped[str] = mapped_column(String(120), default="")
     address: Mapped[str] = mapped_column(String(255), default="")
     quartier_id: Mapped[str] = fk("neighborhoods.id", nullable=False)
@@ -788,6 +866,8 @@ class MerchantContract(Base):
     loss_policy: Mapped[str] = mapped_column(String(12), default="merchant")  # merchant | company
     conditions: Mapped[str] = mapped_column(Text, default="")
     document: Mapped[str] = mapped_column(String(255), default="")
+    # Analyse par l'IA de Y-GPU (proposition d'aide à la décision, jamais une décision) : socle.ai_review
+    ai_review: Mapped[dict] = mapped_column(JSON, default=dict)
     status: Mapped[str] = mapped_column(String(12), default="active")  # active | ended
     signed_at = mapped_column(Date, nullable=True)
     created_by_id: Mapped[str | None] = fk("users.id")
@@ -953,6 +1033,8 @@ class LoanRepayment(Base):
 
 
 # =========================================================================== allocation GPU (readme_cons §5.1)
+# Tables historiques de l'ancienne allocation GPU : la gestion des GPU relève désormais entièrement de Y-GPU
+# (ordinateurs internes, application desktop). Conservées vides pour ne rien perdre ; plus aucun code ne les écrit.
 class WalletEntry(Base):
     """Compte de rémunération GPU, distinct de la comptabilité métier. Référence unique = idempotence."""
     __tablename__ = "gpu_wallet_entries"
@@ -1104,3 +1186,14 @@ class JobRun(Base):
 
 Index("ix_affiliation_customer_active", Affiliation.customer_id, Affiliation.active)
 Index("ix_movements_product_created", StockMovement.product_id, StockMovement.created_at)
+
+
+class AssistantMessage(Base):
+    """Échanges avec l'assistant Y-Thioune (modèle de conversation propre au projet, servi par Y-GPU)."""
+    __tablename__ = "assistant_messages"
+    id: Mapped[str] = pk("asm_")
+    user_id: Mapped[str] = fk("users.id", nullable=False)
+    role: Mapped[str] = mapped_column(String(10))  # user | assistant
+    content: Mapped[str] = mapped_column(Text)
+    engine: Mapped[str] = mapped_column(String(12), default="")  # ygpu | local
+    created_at = created()

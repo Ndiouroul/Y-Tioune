@@ -1,0 +1,31 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, page_head, drawer, drawer_button %}
+{% block title %}Points de vente{% endblock %}
+{% block main %}
+{% set editable = not current_user.is_system %}
+{% call page_head('Points de vente', 'Points de distribution de votre périmètre : point de retrait et, avec du stock, point de vente.') %}
+  {% if editable %}{{ drawer_button('d-point', 'Nouveau point de vente') }}{% endif %}
+{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Point</th><th>Quartier</th><th>Commune</th><th>Département</th><th>État</th></tr></thead><tbody>
+  {% for pt, q, c, d in points %}<tr><td><div class="cell-media">{% if pt.photo %}<img class="thumb" src="{{ url_for('public.media', key=pt.photo) }}" alt="">{% else %}<span class="thumb"></span>{% endif %}<div><a href="{{ url_for('staff.point_detail', point_id=pt.id) }}">{{ pt.name }}</a><div class="muted small">{{ pt.code }}</div></div></div></td><td class="small">{{ q.name }}</td><td class="small">{{ c.name }}</td><td class="small">{{ d.name }}</td><td>{{ badge('active' if pt.active else 'disabled') }}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Aucun point de vente.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if editable %}
+{% call drawer('d-point', 'Nouveau point de vente', 'fa-store', "Le point reçoit automatiquement son emplacement de stock.") %}
+  {% if not quartiers %}
+  <p class="notice warn">Aucun quartier dans votre périmètre : un point de vente se rattache à un quartier.
+    <a href="{{ url_for('staff.organization_page') }}#d-quartier">Créer d'abord le quartier</a> (dans Organisation).</p>
+  {% else %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}
+    <div class="field"><label for="pt-q">Quartier</label><select id="pt-q" name="quartier_id" required>{% for id, name in quartiers %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="pt-name">Nom</label><input id="pt-name" name="name" required maxlength="120" placeholder="Marché Thiaroye"></div>
+    <div class="field"><label for="pt-addr">Adresse</label><input id="pt-addr" name="address" maxlength="255"></div>
+    <div class="field"><label for="pt-phone">Téléphone</label><input id="pt-phone" name="phone" inputmode="tel"></div>
+    <div class="field"><label for="pt-wave">Compte Wave</label><input id="pt-wave" name="wave_account" inputmode="tel"></div>
+    <div class="field"><label for="pt-om">Compte Orange Money</label><input id="pt-om" name="orange_money_account" inputmode="tel"></div>
+    <div class="field"><label for="pt-photo">Photo du point</label><input id="pt-photo" type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small class="muted">Façade ou enseigne : aide les clients à le reconnaître.</small></div>
+    <button class="btn" type="submit">Créer le point de vente</button></form>
+  {% endif %}
+{% endcall %}
+{% endif %}
+{% endblock %}

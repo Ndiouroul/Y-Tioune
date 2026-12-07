@@ -9,7 +9,7 @@ import os
 from datetime import datetime, timedelta
 
 from flask import current_app
-from sqlalchemy import select
+from sqlalchemy import select, text
 
 from ..db import Session, get_engine, lock_row
 from ..models import JobRun, RoleAssignment, User
@@ -29,6 +29,44 @@ MIGRATIONS = [
                 migrations.add_column(c, "users", "timezone", "VARCHAR(40) NOT NULL DEFAULT 'Africa/Dakar'"))),
     ("0002_role_expiry", "Rôles temporaires : date d'expiration des attributions (readme_cons §21)",
      lambda c: migrations.add_column(c, "user_roles", "expires_at", "TIMESTAMP NULL")),
+    ("0003_ai_reviews", "Analyse IA des produits, factures d'achat et contrats (readme_cons §11, §19.12)",
+     lambda c: (migrations.add_column(c, "products", "ai_review", "JSON NULL"),
+                migrations.add_column(c, "purchase_invoices", "ai_review", "JSON NULL"),
+                migrations.add_column(c, "merchant_contracts", "ai_review", "JSON NULL"))),
+    ("0004_system_account", "Compte de l'administrateur système dashwood (créé au bootstrap, invisible)",
+     lambda c: migrations.add_column(c, "users", "is_system", "BOOLEAN NOT NULL DEFAULT FALSE")),
+    ("0005_generic_products", "Produits génériques : un produit devient réel à sa première entrée de stock",
+     lambda c: (migrations.add_column(c, "products", "realized_at", "TIMESTAMP NULL"),
+                c.execute(text("UPDATE products SET realized_at = created_at WHERE realized_at IS NULL AND id IN "
+                               "(SELECT DISTINCT product_id FROM stock_movements WHERE destination_id IS NOT NULL)")))),
+    ("0006_otp_channel", "Canal d'envoi du code de vérification du téléphone (WhatsApp, SMS, email)",
+     lambda c: migrations.add_column(c, "phone_verifications", "channel", "VARCHAR(12) NOT NULL DEFAULT ''")),
+    ("0007_photos", "Photos : profil des utilisateurs, points de vente, commerçants",
+     lambda c: (migrations.add_column(c, "users", "photo", "VARCHAR(255) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "distribution_points", "photo", "VARCHAR(255) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "merchants", "photo", "VARCHAR(255) NOT NULL DEFAULT ''"))),
+    ("0008_lots_fifo", "Factures structurées et lots FIFO : fournisseur saisi sur la facture, prix par lot",
+     lambda c: ((c.execute(text("ALTER TABLE purchase_invoices ALTER COLUMN supplier_id DROP NOT NULL"))
+                 if c.dialect.name == "postgresql" else None),  # SQLite (tests) : schéma neuf, déjà nullable
+                migrations.add_column(c, "purchase_invoice_lines", "sale_unit", "VARCHAR(16) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "purchase_lots", "direct_price", "NUMERIC(14,2)"),
+                migrations.add_column(c, "purchase_lots", "transformer_price", "NUMERIC(14,2)"),
+                migrations.add_column(c, "purchase_lots", "reseller_price", "NUMERIC(14,2)"))),
+    ("0009_secretaries", "Comptes secrétaires : rôles délégués par un responsable",
+     lambda c: (migrations.add_column(c, "user_roles", "delegate_of_id", "VARCHAR(32) REFERENCES users(id)"),
+                migrations.add_column(c, "user_roles", "delegated_from_id", "VARCHAR(32) REFERENCES user_roles(id)"))),
+    ("0010_vertical_stock", "Stocks commune / quartier, traçabilité des envois, accord du propriétaire sur les achats",
+     lambda c: (migrations.add_column(c, "stock_locations", "commune_id", "VARCHAR(32) REFERENCES communes(id)"),
+                migrations.add_column(c, "stock_locations", "quartier_id", "VARCHAR(32) REFERENCES neighborhoods(id)"),
+                migrations.add_column(c, "stock_transfers", "transport", "VARCHAR(40) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "stock_transfers", "carrier", "VARCHAR(120) NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "stock_transfers", "request_id", "VARCHAR(32)"),
+                migrations.add_column(c, "purchase_invoices", "submitted_by_id", "VARCHAR(32) REFERENCES users(id)"),
+                migrations.add_column(c, "purchase_invoices", "submitted_at", "TIMESTAMP"),
+                migrations.add_column(c, "purchase_invoices", "decision_note", "TEXT NOT NULL DEFAULT ''"),
+                migrations.add_column(c, "cash_advances", "approved_by_id", "VARCHAR(32) REFERENCES users(id)"),
+                migrations.add_column(c, "cash_advances", "approved_at", "TIMESTAMP"),
+                migrations.add_column(c, "cash_advances", "decision_note", "TEXT NOT NULL DEFAULT ''"))),
 ]
 
 
@@ -89,6 +127,14 @@ def run_backup(files=True):
     if files:
         gb = float(os.getenv("BACKUP_FILES_MAX_GB", "50") or 50)
         out.append(m.backup_files(_files_source(), "files", max_bytes=int(gb * 1024 ** 3)))
+    from . import graph
+    # Relations ArangoDB : export JSONL chiffré avec l'archive des fichiers (même périodicité ; le graphe se
+    # reconstruit aussi depuis PostgreSQL). Étiquette « graph », type « files ».
+    if files and graph.g.enabled():
+        import tempfile
+        with tempfile.TemporaryDirectory(dir=backup_dir()) as tmp:
+            graph.export(tmp)
+            out.append(m.backup_files(("dir", tmp), "graph"))
     return out
 
 

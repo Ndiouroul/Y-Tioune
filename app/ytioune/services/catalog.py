@@ -1,5 +1,6 @@
 """Service Product Catalog : familles, références (formats), unités, conditionnements, prix (§4, §5, §7)."""
 import io
+from decimal import Decimal
 import secrets
 
 from flask import current_app
@@ -9,7 +10,7 @@ from ..db import Session
 from ..models import ConversionRule, Packaging, PriceHistory, Product, ProductFamily, StockBalance, Unit
 from ..utils import Conflict, DomainError, NotFound, money, qty
 from . import access, storage
-from .common import audit, emit
+from .common import audit, emit, notify_owners
 
 DEFAULT_UNITS = [
     ("kg", "kilogramme", "mass"), ("g", "gramme", "mass"), ("t", "tonne", "mass"),
@@ -19,7 +20,7 @@ DEFAULT_UNITS = [
     ("pot", "pot", "count"),
 ]
 PRICE_FIELDS = {"direct": "direct_price", "transformer": "transformer_price", "reseller": "reseller_price"}
-CATALOG_ROLES = ("owner", "department_manager")
+CATALOG_ROLES = ("owner", "department_manager")  # créer : le propriétaire, le gérant et leurs secrétaires
 
 
 def ensure_units():
@@ -37,8 +38,22 @@ def can_edit(user):
     return access.has_role(user, *CATALOG_ROLES)
 
 
+PRICE_LABELS = {"direct": "Particulier", "transformer": "Pro direct", "reseller": "Pro revendeur"}
+MODIFY_ROLES = ("owner", "department_manager")  # + leurs secrétaires (rôle délégué)
+
+
+def can_modify(user):
+    """Modifier une fiche produit (nom, unité, photo, prix…) : le propriétaire et le gérant de département (et leurs
+    secrétaires). Le propriétaire est avisé des modifications faites par les autres."""
+    return not getattr(user, "is_system", False) and access.has_role(user, *MODIFY_ROLES)
+
+
+def _require_modifier(user):
+    access.require(can_modify(user), "Seuls le propriétaire, le gérant de département et leurs secrétaires modifient les produits.")
+
+
 def _require_editor(user):
-    access.require(can_edit(user), "Seuls la direction et les gérants de département gèrent le catalogue.")
+    access.require(can_edit(user), "Seuls le propriétaire, le gérant de département et leurs secrétaires créent les produits.")
 
 
 def create_family(actor, name, category=""):
@@ -104,12 +119,28 @@ def create_product(actor, form, image=None):
         Session.add(PriceHistory(product_id=product.id, category=cat, old_price=0, new_price=getattr(product, field),
                                  actor_id=actor.id, reason="Création"))
     audit(actor, "product.created", "product", product.id, after={"name": name, "sku": product.sku})
+    notify_owners(actor, f"Nouveau produit : {name}", "", link=f"/gestion/catalogue/{product.id}")
     emit("product.created", product.id, name=name, sku=product.sku, family_id=family_id)
     return product
 
 
+def create_generic(actor, form, image=None):
+    """Produit générique : un nom et une unité (ex. « Oignon », kg ; « Huile en bouteille », bouteille). Il devient
+    un produit réel à sa première entrée de stock (facture d'achat validée) ; les prix se fixent à la facturation
+    ou ensuite dans le catalogue."""
+    unit = (form.get("unit") or "").strip()
+    if not unit:
+        raise DomainError("Choisissez l'unité du produit.")
+    name = (form.get("name") or "").strip()
+    if Session.scalar(select(Product.id).where(func.lower(Product.name) == name.lower(), Product.archived.is_(False))):
+        raise Conflict("Un produit porte déjà ce nom.")
+    return create_product(actor, {"name": name, "stock_unit": unit, "sale_unit": unit, "family_id": form.get("family_id"),
+                                  "description": form.get("description") or "", "available": "1"}, image)
+
+
 def update_product(actor, product, form, image=None):
-    _require_editor(actor)
+    _require_modifier(actor)
+    before_ai = (product.name, product.description, product.image)
     before = {"name": product.name, "available": product.available, "barcode": product.barcode}
     product.name = (form.get("name") or product.name).strip()[:160]
     product.description = (form.get("description") or "").strip()[:2000]
@@ -119,16 +150,31 @@ def update_product(actor, product, form, image=None):
     product.barcode = barcode
     product.family_id = form.get("family_id") or None
     product.available = form.get("available") == "1"
+    if len(product.name) < 2:
+        raise DomainError("Nom invalide.")
+    if Session.scalar(select(Product.id).where(func.lower(Product.name) == product.name.lower(), Product.id != product.id,
+                                               Product.archived.is_(False))):
+        raise Conflict("Un autre produit porte déjà ce nom.")
+    unit = (form.get("unit") or "").strip()
+    if unit and unit != product.sale_unit:
+        if not product.is_generic:
+            raise DomainError("L'unité d'un produit déjà en stock ne change plus.")
+        product.stock_unit = product.sale_unit = _unit(unit).code
+        product.sale_factor = Decimal("1")
     if image:
         product.image = storage.save_upload(image, f"products/{product.id}") or product.image
+    if (product.name, product.description, product.image) != before_ai:
+        product.ai_review = {}  # fiche modifiée : nouvelle analyse par l'IA
     audit(actor, "product.updated", "product", product.id, before,
           {"name": product.name, "available": product.available, "barcode": product.barcode})
     emit("product.updated", product.id, name=product.name, available=product.available)
+    notify_owners(actor, f"Produit modifié : {product.name}", "Fiche produit mise à jour.",
+                  link=f"/gestion/catalogue/{product.id}")
 
 
 def set_prices(actor, product, prices, reason=""):
     """Modification historisée ; les commandes validées gardent leur prix (§7.3)."""
-    _require_editor(actor)
+    _require_modifier(actor)
     changed = {}
     for cat, field in PRICE_FIELDS.items():
         if prices.get(cat) in (None, ""):
@@ -146,11 +192,14 @@ def set_prices(actor, product, prices, reason=""):
         audit(actor, "product.prices_changed", "product", product.id, {k: v[0] for k, v in changed.items()},
               {k: v[1] for k, v in changed.items()}, reason)
         emit("product.updated", product.id, prices={k: v[1] for k, v in changed.items()})
+        notify_owners(actor, f"Prix modifiés : {product.name}",
+                      ", ".join(f"{PRICE_LABELS.get(k, k)} {v[0]} → {v[1]} F" for k, v in changed.items()),
+                      link=f"/gestion/catalogue/{product.id}")
     return changed
 
 
 def add_packaging(actor, product, name, factor):
-    _require_editor(actor)
+    _require_modifier(actor)
     name = (name or "").strip()[:60]
     if not name:
         raise DomainError("Nom du conditionnement requis (ex. « Sac 50 kg »).")
@@ -161,6 +210,8 @@ def add_packaging(actor, product, name, factor):
     pkg = Packaging(product_id=product.id, name=name, factor=factor)
     Session.add(pkg)
     audit(actor, "packaging.created", "product", product.id, after={"name": name, "factor": factor})
+    notify_owners(actor, f"Conditionnement ajouté : {product.name}", f"{name} = {factor}",
+                  link=f"/gestion/catalogue/{product.id}")
     return pkg
 
 
@@ -194,8 +245,13 @@ def find_by_code(code):
                                                     Product.sku == code.upper()), Product.archived.is_(False)))
 
 
-def search(q="", family_id=None, only_available=False, limit=200):
+def search(q="", family_id=None, only_available=False, limit=200, generic=False):
+    """Produits réels (déjà entrés en stock) ; generic=True : produits génériques seulement ; None : tous."""
     query = select(Product).where(Product.archived.is_(False)).order_by(Product.name)
+    if generic is True:
+        query = query.where(Product.realized_at.is_(None))
+    elif generic is False:
+        query = query.where(Product.realized_at.isnot(None))
     if q:
         like = f"%{q.strip().lower()}%"
         query = query.where(or_(func.lower(Product.name).like(like), func.lower(Product.sku).like(like)))
@@ -230,5 +286,5 @@ def qr_svg(product):
     base = current_app.config.get("PUBLIC_BASE_URL") or ""
     buf = io.BytesIO()
     segno.make(f"{base}/p/{product.qr_token}", error="m").save(buf, kind="svg", scale=6, border=2,
-                                                              dark="#0b1f4d", xmldecl=False)
+                                                              dark="#0142b8", xmldecl=False)
     return buf.getvalue()

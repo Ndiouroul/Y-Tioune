@@ -4,15 +4,16 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <meta name="theme-color" content="#1d5bd6">
-  <title>{% block title %}Y-Thioune{% endblock %} · Y-Thioune</title>
-  <meta name="description" content="Y-Thioune : distribution de produits de consommation au plus près des quartiers.">
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='img/favicon.svg') }}">
+  <meta name="theme-color" content="#0164d9">
+  <title>{% block title %}Yessal-Gui{% endblock %} · Yessal-Gui</title>
+  <meta name="description" content="Yessal-Gui : distribution de produits de consommation au plus près des quartiers.">
+  <link rel="icon" type="image/png" href="{{ url_for('static', filename='img/favicon.png') }}">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/app.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/drawer.css') }}">
   {% block head %}{% endblock %}
 </head>
 <body class="{% block body_class %}{% endblock %}">
@@ -35,6 +36,11 @@
     {% block footer %}{% include "partials/footer.html" %}{% endblock %}
   {% endblock %}
   <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/ajax-forms.js') }}" data-alert="alert" defer></script>
+  <script src="{{ url_for('static', filename='js/password-toggle.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/drawer.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/invoice.js') }}" defer></script>
+  <script src="{{ url_for('static', filename='js/territory.js') }}" defer></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

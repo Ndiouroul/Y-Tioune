@@ -272,3 +272,52 @@ def get_account(account_id):
     if not acc:
         raise NotFound("Compte de crédit introuvable.")
     return acc
+
+
+# ------------------------------------------------------------------ « Nouveau crédit » (Gestion → Crédit client)
+def candidates(user, limit=200):
+    """Ventes et commandes impayées des points gérés par `user`, d'un client direct opérationnel : ce qu'un crédit
+    peut financer (§15 : un prêt finance toujours un achat). Retourne [(réf, libellé, reste dû)]."""
+    from ..models import Order, Sale
+    from . import payments
+    point_ids = access.point_ids_in_scope(user, GRANT_ROLES)
+    out = []
+    q = select(Sale).where(Sale.status == "completed", Sale.payment_status != "paid", Sale.customer_id.isnot(None))
+    if point_ids is not None:
+        q = q.where(Sale.point_id.in_(point_ids or [""]))
+    for sale in Session.scalars(q.order_by(Sale.created_at.desc()).limit(limit)):
+        c = sale.customer
+        if c is None or c.commercial_category != "direct" or c.state != "active":
+            continue
+        rest = sale.total - payments.confirmed_total(sale_id=sale.id) - payments.pending_total(sale_id=sale.id)
+        if rest > 0:
+            out.append((f"sale:{sale.id}", f"Vente {sale.number} — {c.display_name}", rest))
+    q = select(Order).where(Order.status == "awaiting_payment")
+    if point_ids is not None:
+        q = q.where(Order.point_id.in_(point_ids or [""]))
+    for order in Session.scalars(q.order_by(Order.created_at.desc()).limit(limit)):
+        c = order.customer
+        if c is None or c.commercial_category != "direct" or c.state != "active":
+            continue
+        rest = order.total - payments.confirmed_total(order_id=order.id) - payments.pending_total(order_id=order.id)
+        if rest > 0:
+            out.append((f"order:{order.id}", f"Commande {order.number} — {c.display_name}", rest))
+    return out
+
+
+def grant(actor, ref, amount=None, days=None):
+    """Octroie un crédit sur une vente ou une commande impayée (paiement « à crédit », contrôles de §15)."""
+    from ..models import Order, Sale
+    from . import payments
+    kind, _, obj_id = (ref or "").partition(":")
+    if kind == "sale":
+        sale = Session.get(Sale, obj_id)
+        if sale is None:
+            raise NotFound("Vente introuvable.")
+        return payments.pay_sale(actor, sale, "credit", amount, loan_days=days)
+    if kind == "order":
+        order = Session.get(Order, obj_id)
+        if order is None:
+            raise NotFound("Commande introuvable.")
+        return payments.pay_order(actor, order, "credit", loan_days=days)
+    raise DomainError("Choisissez la vente ou la commande à financer.")

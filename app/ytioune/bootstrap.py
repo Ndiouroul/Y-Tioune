@@ -106,7 +106,17 @@ def _seaweed():
     if _bucket() not in names:
         client.create_bucket(Bucket=_bucket())
         log.info("Bucket %s : créé", _bucket())
+    # Reprise des fichiers de l'ancien stockage local (idempotente, originaux conservés).
+    from .socle import datastack
+    datastack.migrate_local_files(os.path.join(os.getenv("STORAGE_PATH", "/app/storage"), "uploads"),
+                                  client, _bucket())
     return True
+
+
+def _arango(app):
+    from .socle import datastack
+    with app.app_context():
+        return datastack.wait_arango()
 
 
 def main():
@@ -117,7 +127,7 @@ def main():
     log.info("Schéma opérationnel : prêt")
     _outbox_reader(app)
     _accounting()
-    optional = {"Redis": _redis(), "Redpanda": _kafka(), "SeaweedFS": _seaweed()}
+    optional = {"Redis": _redis(), "Redpanda": _kafka(), "SeaweedFS": _seaweed(), "ArangoDB": _arango(app)}
     failed = [name for name, ok in optional.items() if not ok]
     if failed and strict:
         log.error("Dépendances indisponibles : %s", ", ".join(failed))

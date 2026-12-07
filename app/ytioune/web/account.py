@@ -4,7 +4,7 @@ from sqlalchemy import select
 
 from ..db import Session
 from ..models import Notification
-from ..services import catalog, credit, gpu, identity, orders, payments, sales
+from ..services import catalog, credit, identity, orders, payments, sales
 from ..utils import utcnow
 from .helpers import client_ip, login_required, operational_required, otp_limiter
 
@@ -17,7 +17,7 @@ def home():
     total, items = orders.cart_total(g.user)
     return render_template("account/home.html", orders=orders.for_customer(g.user)[:5], cart_count=len(items),
                            affiliation=identity.current_affiliation(g.user),
-                           credit_account=credit.account_for(g.user, create=False), gpu_balance=gpu.balance(g.user.id))
+                           credit_account=credit.account_for(g.user, create=False))
 
 
 # ------------------------------------------------------------------ profil, téléphone, sécurité
@@ -27,12 +27,15 @@ def profile():
     if request.method == "POST":
         action = request.form.get("action")
         if action == "profile":
-            identity.complete_profile(g.user, request.form)
+            identity.complete_profile(g.user, request.form, request.files.get("photo"))
             flash("Profil enregistré.", "success")
         elif action == "send_code":
             otp_limiter.check(f"{g.user.id}:{client_ip()}")
-            identity.start_phone_verification(g.user)
-            flash("Un code de vérification a été envoyé par SMS.", "info")
+            pv, _ = identity.start_phone_verification(g.user)
+            flash({"whatsapp": "Un code de vérification vous a été envoyé sur WhatsApp.",
+                   "sms": "Un code de vérification vous a été envoyé par SMS.",
+                   "email": "WhatsApp et SMS indisponibles : le code vous a été envoyé par email."}
+                  .get(pv.channel, "Un code de vérification a été généré."), "info")
         elif action == "verify":
             otp_limiter.check(f"verify:{g.user.id}")
             identity.confirm_phone(g.user, request.form.get("code"))
@@ -116,12 +119,9 @@ def order_detail(order_id):
         if action == "cancel":
             orders.cancel(g.user, order, request.form.get("reason") or "Annulée par le client")
             flash("Commande annulée.", "success")
-        elif action == "pay_gpu":
-            payments.pay_order(g.user, order, "gpu_wallet")
-            flash("Commande réglée avec votre rémunération GPU.", "success")
         return redirect(url_for("account.order_detail", order_id=order.id))
     return render_template("account/order.html", order=order, statuses=orders.STATUSES,
-                           payments=payments.for_order(order.id), gpu_balance=gpu.balance(g.user.id),
+                           payments=payments.for_order(order.id),
                            can_cancel=order.status in orders.CANCEL_BY_CUSTOMER)
 
 
@@ -147,22 +147,41 @@ def credit_page():
                            maximum=credit.MAXIMUM)
 
 
-# ------------------------------------------------------------------ allocation GPU (readme_cons §5.1)
-@bp.route("/gpu", methods=["GET", "POST"])
+# ------------------------------------------------------------------ assistant (Y-GPU, modèle propre à Y-Thioune)
+
+@bp.route("/assistant", methods=["GET", "POST"])
 @operational_required
-def gpu_page():
+def assistant_page():
+    from ..services import assistant
     if request.method == "POST":
-        action = request.form.get("action")
-        if action == "register":
-            gpu.register(g.user, request.form)
-            flash("Machine enregistrée : ses ressources GPU sont proposées à Workshop Cloud.", "success")
-        elif action in ("active", "paused", "revoked"):
-            gpu.set_allocation_status(g.user, request.form.get("allocation_id"), action)
-        elif action == "withdraw":
-            gpu.request_withdrawal(g.user, request.form.get("amount"), request.form.get("method"),
-                                   request.form.get("phone"))
-            flash("Demande de retrait enregistrée.", "success")
-        return redirect(url_for("account.gpu_page"))
-    return render_template("account/gpu.html", balance=gpu.balance(g.user.id), allocations=gpu.allocations(g.user),
-                           entries=gpu.entries(g.user.id), withdrawals=gpu.withdrawals(g.user), kinds=gpu.KINDS,
-                           methods=gpu.WITHDRAWAL_METHODS, minimum=gpu.MIN_WITHDRAWAL)
+        assistant.ask(g.user, request.form.get("message"))
+        return redirect(url_for("account.assistant_page") + "#fin")
+    return render_template("account/assistant.html", messages=assistant.history(g.user))
+
+
+@bp.route("/photo/<kind>/<obj_id>")
+@login_required
+def photo(kind, obj_id):
+    """Photos privées (profil, commerce) : la personne concernée ou le personnel ; jamais publiques."""
+    import mimetypes
+    from flask import Response, abort
+    from ..db import Session
+    from ..models import Merchant, User
+    from ..services import access, storage
+    if kind == "user":
+        obj = Session.get(User, obj_id)  # le compte système reste invisible aux autres (socle/sysaccount)
+        allowed = obj is not None and (obj.id == g.user.id or access.is_staff(g.user))
+    elif kind == "merchant":
+        obj = Session.get(Merchant, obj_id)
+        allowed = obj is not None and (obj.user_id == g.user.id or access.is_staff(g.user))
+    else:
+        abort(404)
+    if not allowed or not obj.photo or ".." in obj.photo:
+        abort(404)
+    data = storage.get_bytes(obj.photo)
+    mime = mimetypes.guess_type(obj.photo)[0] or ""
+    if data is None or not mime.startswith("image/") or mime == "image/svg+xml":
+        abort(404)
+    return Response(data, mimetype=mime, headers={"Cache-Control": "private, max-age=300",
+                                                  "X-Content-Type-Options": "nosniff",
+                                                  "Content-Security-Policy": "default-src 'none'"})

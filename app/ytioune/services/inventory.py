@@ -23,7 +23,8 @@ KINDS = {
     "transformation": "Transformation", "conditioning": "Conditionnement", "allocation": "Mise à disposition",
 }
 LOSS_KINDS = ("loss", "breakage", "expired")
-LOCATION_KINDS = {"central": "Dépôt central", "point": "Point", "merchant": "Commerçant", "transit": "Transit"}
+LOCATION_KINDS = {"central": "Dépôt du département", "commune": "Stock commune", "quartier": "Stock quartier",
+                  "point": "Point", "merchant": "Commerçant", "transit": "Transit"}
 
 
 def _balance(location_id, product_id, lock=True):
@@ -61,6 +62,7 @@ def move(product, quantity, kind, actor=None, source=None, destination=None, uni
         if prev:
             return prev
     cost = Decimal(unit_cost if unit_cost is not None else (product.avg_cost or 0))
+    allocations = []
     if source is not None:
         src = _balance(source.id, product.id)
         free = src.quantity - src.reserved + use_reserved
@@ -70,16 +72,93 @@ def move(product, quantity, kind, actor=None, source=None, destination=None, uni
         src.quantity -= quantity
         if use_reserved:
             src.reserved = max(ZERO, src.reserved - use_reserved)
+        allocations = _consume_lots(source.id, product.id, quantity)
+        if allocations and unit_cost is None:
+            # Coût réel des lots consommés (FIFO) ; le reste éventuel hors lot au coût moyen.
+            lotted = sum((q for _, q in allocations), ZERO)
+            value = sum((q * Decimal(l.unit_cost) for l, q in allocations), ZERO)
+            value += (quantity - lotted) * Decimal(product.avg_cost or 0)
+            cost = (value / quantity).quantize(Decimal("0.0001")) if quantity else cost
     if destination is not None:
         dst = _balance(destination.id, product.id)
         dst.quantity += quantity
+        if lot_id:
+            _lot_balance(destination.id, lot_id, product.id).quantity += quantity
+        for lot, q in allocations:  # transfert : les lots suivent la marchandise
+            _lot_balance(destination.id, lot.id, product.id).quantity += q
+        if source is None and product.realized_at is None:
+            # Première entrée de stock : le produit générique devient un produit réel (visible au catalogue).
+            product.realized_at = utcnow()
     mv = StockMovement(product_id=product.id, quantity=quantity, source_id=getattr(source, "id", None),
                        destination_id=getattr(destination, "id", None), kind=kind, lot_id=lot_id, unit_cost=cost,
                        reference_type=reference[0], reference_id=reference[1] or "", reason=(reason or "")[:255],
                        actor_id=getattr(actor, "id", None), idempotency_key=idempotency_key)
     Session.add(mv)
     Session.flush()
+    mv.lot_allocations = allocations  # [(Lot, quantité)] consommés à la source, du plus ancien au plus récent
+    if allocations and destination is None:
+        sync_current_prices(product)  # un lot a pu s'épuiser : le prix courant passe au lot suivant
     return mv
+
+
+# ------------------------------------------------------------------ lots (FIFO)
+def _lot_balance(location_id, lot_id, product_id):
+    from ..models import LotBalance
+    bal = Session.scalar(lock_row(select(LotBalance).where(LotBalance.location_id == location_id,
+                                                           LotBalance.lot_id == lot_id)))
+    if bal is None:
+        bal = LotBalance(location_id=location_id, lot_id=lot_id, product_id=product_id, quantity=ZERO)
+        Session.add(bal)
+        Session.flush()
+    return bal
+
+
+def _consume_lots(location_id, product_id, quantity):
+    """Retire `quantity` des lots de l'emplacement, le plus ancien d'abord. Une quantité hors lot (stock antérieur,
+    surplus d'inventaire, retour) n'est pas suivie : elle garde le coût moyen et le prix courant du produit."""
+    from ..models import Lot, LotBalance
+    rows = Session.scalars(lock_row(select(LotBalance).join(Lot, Lot.id == LotBalance.lot_id).where(
+        LotBalance.location_id == location_id, LotBalance.product_id == product_id, LotBalance.quantity > 0)
+        .order_by(Lot.received_at, Lot.id))).all()
+    out, left = [], quantity
+    for bal in rows:
+        if left <= 0:
+            break
+        take = min(bal.quantity, left)
+        bal.quantity -= take
+        left -= take
+        out.append((bal.lot, take))
+    return out
+
+
+def lots_in_stock(product_id, location_id=None):
+    """[(Lot, quantité restante)] du plus ancien au plus récent (tous emplacements, ou un seul)."""
+    from ..models import Lot, LotBalance
+    q = (select(Lot, func.sum(LotBalance.quantity)).join(LotBalance, LotBalance.lot_id == Lot.id)
+         .where(Lot.product_id == product_id, LotBalance.quantity > 0))
+    if location_id:
+        q = q.where(LotBalance.location_id == location_id)
+    return [(lot, Decimal(total)) for lot, total in
+            Session.execute(q.group_by(Lot.id).order_by(Lot.received_at, Lot.id)).all()]
+
+
+def sync_current_prices(product, actor=None):
+    """Prix courants du produit = ceux du plus ancien lot encore en stock (affichés au catalogue et appliqués aux
+    commandes). Quand ce lot s'épuise, les prix du lot suivant prennent le relais ; historisé."""
+    from ..models import PriceHistory
+    from .catalog import PRICE_FIELDS
+    for lot, _ in lots_in_stock(product.id):
+        if all(getattr(lot, f) is None for f in PRICE_FIELDS.values()):
+            continue
+        for cat, field in PRICE_FIELDS.items():
+            new = getattr(lot, field)
+            old = getattr(product, field)
+            if new is not None and new > 0 and new != old:
+                Session.add(PriceHistory(product_id=product.id, category=cat, old_price=old, new_price=new,
+                                         actor_id=getattr(actor, "id", None),
+                                         reason=f"Lot {lot.lot_ref} (vente du plus ancien stock d'abord)"))
+                setattr(product, field, new)
+        return
 
 
 def receive_into_cost(product, quantity, unit_cost):
@@ -187,10 +266,16 @@ def _require_location_access(actor, location):
         access.require(m and (m.user_id == actor.id or access.scope_covers(actor, "quartier", m.quartier_id,
                                                                            access.MANAGERS)),
                        "Emplacement hors de votre périmètre.")
+    elif location.kind == "commune":
+        access.require(access.scope_covers(actor, "commune", location.commune_id, ("commune_manager",)),
+                       "Seuls le propriétaire et le responsable de cette commune gèrent son stock.")
+    elif location.kind == "quartier":
+        access.require(access.scope_covers(actor, "quartier", location.quartier_id, ("quartier_manager",)),
+                       "Seuls le propriétaire et le responsable de ce quartier gèrent son stock.")
     else:
-        access.require(access.is_global(actor) or (location.department_id and access.scope_covers(
-            actor, "department", location.department_id, ("department_manager",))),
-            "Seuls la direction et le gérant du département gèrent ce dépôt.")
+        access.require(location.department_id and access.scope_covers(
+            actor, "department", location.department_id, ("department_manager",)),
+            "Seuls le propriétaire et le gérant du département (ou leurs secrétaires) gèrent ce dépôt.")
 
 
 def declare_loss(actor, location, product, quantity, kind, reason, idempotency_key=None):
@@ -308,11 +393,19 @@ def locations_for(user):
     points = access.point_ids_in_scope(user) or set()
     deps = access.department_ids_in_scope(user, ("department_manager",)) or set()
     quartiers = access.quartier_ids_in_scope(user, access.MANAGERS) or set()
+    # Stock du quartier consultable en temps réel par les responsables de ses points (ravitaillement à la commande).
+    seen_quartiers = quartiers | (access.quartier_ids_in_scope(user, ("point_manager",)) or set())
+    communes = {r.scope_id for r in active_roles_of(user) if r.role == "commune_manager"}
     result = []
     for loc in locs:
         if loc.kind == "point" and loc.point_id in points:
             result.append(loc)
         elif loc.kind in ("central", "transit") and loc.department_id in deps:
+            result.append(loc)
+        elif loc.kind == "commune" and (loc.department_id in deps or loc.commune_id in communes):
+            result.append(loc)
+        elif loc.kind == "quartier" and (loc.department_id in deps or loc.commune_id in communes
+                                         or loc.quartier_id in seen_quartiers):
             result.append(loc)
         elif loc.kind == "merchant":
             from ..models import Merchant
@@ -320,6 +413,10 @@ def locations_for(user):
             if m and (m.quartier_id in quartiers or m.user_id == user.id):
                 result.append(loc)
     return result
+
+
+def active_roles_of(user):
+    return access.active_roles(user)
 
 
 def get_location(location_id, user):

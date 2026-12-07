@@ -1,9 +1,16 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head, drawer, drawer_button %}
 {% block title %}Dépenses{% endblock %}
 {% block main %}
-{% call page_head('Dépenses autorisées', 'Toute dépense est affectée, justifiée et comptabilisée.') %}{% endcall %}
-<div class="card"><div class="card-body"><form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}
+{% call page_head('Dépenses autorisées', 'Toute dépense est affectée, justifiée et comptabilisée.') %}
+  {% if not current_user.is_system %}{{ drawer_button('d-depense', 'Nouvelle dépense', 'fa-file-invoice-dollar') }}{% endif %}
+{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Source</th><th class="right">Montant</th><th>Par</th><th></th></tr></thead><tbody>
+  {% for e in items %}<tr><td>{{ e.created_at | dt }}</td><td>{{ e.label }}</td><td>{{ categories.get(e.category, e.category) }}</td><td>{{ sources.get(e.source, e.source) }}</td><td class="right">{{ e.amount | fcfa }}</td><td>{{ e.actor.display_name if e.actor }}</td><td>{% if e.proof %}<a href="{{ url_for('staff.private_file', key=e.proof) }}" target="_blank"><i class="fa-solid fa-paperclip"></i></a>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">Aucune dépense.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if not current_user.is_system %}
+{% call drawer('d-depense', 'Nouvelle dépense', 'fa-file-invoice-dollar', "Justificatif obligatoire dès 10 000 FCFA.") %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}
   <div class="grid g3"><div class="field"><label>Libellé</label><input name="label" required></div><div class="field"><label>Montant</label><input name="amount" required inputmode="decimal"></div>
   <div class="field"><label>Catégorie</label><select name="category">{% for k, v in categories.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
   <div class="field"><label>Source</label><select name="source">{% for k, v in sources.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
@@ -11,8 +18,7 @@
   <div class="field"><label>Département (siège)</label><select name="department_id"><option value="">—</option>{% for d in departments %}<option value="{{ d.id }}">{{ d.name }}</option>{% endfor %}</select></div>
   <div class="field"><label>Avance utilisée</label><select name="advance_id"><option value="">—</option>{% for a in advances %}<option value="{{ a.id }}">{{ a.number }} ({{ a.remaining | fcfa }})</option>{% endfor %}</select></div>
   <div class="field"><label>Justificatif (obligatoire dès 10 000 FCFA)</label><input type="file" name="proof"></div></div>
-  <button class="btn">Enregistrer</button></form></div></div>
-<div class="card" style="margin-top:1.2rem"><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Source</th><th class="right">Montant</th><th>Par</th><th></th></tr></thead><tbody>
-  {% for e in items %}<tr><td>{{ e.created_at | dt }}</td><td>{{ e.label }}</td><td>{{ categories.get(e.category, e.category) }}</td><td>{{ sources.get(e.source, e.source) }}</td><td class="right">{{ e.amount | fcfa }}</td><td>{{ e.actor.display_name if e.actor }}</td><td>{% if e.proof %}<a href="{{ url_for('staff.private_file', key=e.proof) }}" target="_blank"><i class="fa-solid fa-paperclip"></i></a>{% endif %}</td></tr>{% else %}<tr><td colspan="7" class="muted">Aucune dépense.</td></tr>{% endfor %}
-</tbody></table></div></div>
+  <button class="btn" type="submit">Enregistrer la dépense</button></form>
+{% endcall %}
+{% endif %}
 {% endblock %}

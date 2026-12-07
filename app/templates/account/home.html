@@ -5,11 +5,10 @@
 {% call page_head('Bonjour ' ~ (current_user.first_name or current_user.pseudo), affiliation and ('Point de retrait : ' ~ affiliation.point.name) or 'Aucun point de rattachement') %}
   <a class="btn" href="{{ url_for('account.catalog_page') }}"><i class="fa-solid fa-store"></i> Commander</a>
 {% endcall %}
-<div class="grid g4">
+<div class="grid g3">
   {{ stat('Panier', cart_count ~ ' article(s)', 'fa-basket-shopping') }}
   {{ stat('Commandes', orders | length, 'fa-bag-shopping') }}
   {% if credit_account %}{{ stat('Plafond de crédit', credit_account.limit | fcfa, 'fa-hand-holding-dollar') }}{% endif %}
-  {{ stat('Rémunération GPU', gpu_balance | fcfa, 'fa-microchip') }}
 </div>
 <div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Dernières commandes</h3><a href="{{ url_for('account.orders_list') }}">Tout voir</a></div>
   {% if orders %}<div class="table-wrap"><table class="table"><tbody>

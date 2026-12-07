@@ -139,6 +139,40 @@ def create_app(**overrides):
     if app.config.get("AUTO_MIGRATE"):
         with app.app_context(), advisory_lock(get_engine(), STARTUP_LOCK):
             initialize(app)
+    # Formulaires AJAX (connexion, inscription…) : réponses JSON sans rechargement ; enregistré en dernier pour
+    # passer avant les en-têtes de sécurité, qui s'appliquent donc aussi aux réponses JSON.
+    from .socle import ajaxforms
+    ajaxforms.init_app(app)
+    # Compte système « dashwood » : jamais créé à la main, invisible pour les autres utilisateurs.
+    from .socle import sysaccount
+    from .models import User as _SysUser
+    from .utils import DomainError as _SysError
+    sysaccount.install(app, _SysUser, _SysError)
+
+    @app.before_request
+    def _system_read_only():
+        """Compte système « dashwood » : consultation de tout, mais la seule écriture métier permise est la création
+        et la gestion du compte propriétaire (plus ses propres réglages de compte)."""
+        from flask import g, request
+        user = g.get("user")
+        if not getattr(user, "is_system", False) or request.method in ("GET", "HEAD", "OPTIONS"):
+            return None
+        if request.blueprint == "auth" or request.endpoint in ("account.profile", "account.notifications",
+                                                                "staff.backups_page"):  # sauvegardes : dashwood seul
+            return None
+        f = request.form
+        if request.endpoint in ("staff.actors", "staff.managers") and f.get("action") == "staff" \
+                and f.get("role") == "owner":
+            return None
+        if request.endpoint == "staff.actor_detail" and f.get("action") in (
+                "resend", "active", "disabled", "suspended", "revoke_role"):
+            from .db import Session as _S
+            from .models import User as _U
+            target = _S.get(_U, (request.view_args or {}).get("user_id"))
+            if target is not None and any(r.role == "owner" for r in target.roles):
+                return None
+        from .utils import Forbidden
+        raise Forbidden("Le compte système consulte tout mais ne sert qu'à créer et gérer le compte propriétaire.")
     return app
 
 
@@ -149,7 +183,13 @@ def initialize(app):
     from .services import platform
     platform.upgrade()
     catalog.ensure_units()
-    identity.ensure_owner(app.config)
+    from .services import organization
+    organization.ensure_chain_locations()  # stocks commune / quartier de la chaîne verticale
+    # Compte système « dashwood » : le propriétaire défini par l'environnement est promu une seule fois.
+    from .socle import sysaccount
+    # (Y-Tioune) dashwood n'est pas le propriétaire : il crée le compte propriétaire depuis Gestion → Responsables.
+    identity.ensure_system_account(app.config)
+    identity.activate_complete_profiles()
     if app.config.get("SEED_DEMO") and not app.config.get("TESTING"):
         from .seed import seed_demo
         seed_demo()

@@ -60,7 +60,7 @@ def contract(m):
 
 
 # ------------------------------------------------------------------ recrutement (§13.2)
-def recruit(actor, form, base_url, document=""):
+def recruit(actor, form, base_url, document="", photo=None):
     quartier = Session.get(Quartier, form.get("quartier_id") or "")
     if not quartier:
         raise NotFound("Quartier introuvable.")
@@ -100,6 +100,9 @@ def recruit(actor, form, base_url, document=""):
     Session.flush()
     Session.add(StockLocation(kind="merchant", name=f"Commerçant {name}", merchant_id=m.id,
                               department_id=quartier.commune.department_id))
+    if photo is not None and getattr(photo, "filename", ""):
+        from . import storage
+        m.photo = storage.save_upload(photo, f"photos/merchants/{m.id}") or ""
     sign_contract(actor, m, form, document)
     audit(actor, "merchant.recruited", "merchant", m.id, after={"kind": kind, "name": name})
     emit("merchant.created", m.id, kind=kind, quartier_id=quartier.id)
@@ -228,14 +231,16 @@ def decide_request(actor, req, approve, items=None, note=""):
 
 
 def allocate(actor, m, items, request=None):
-    """Mise à disposition depuis le dépôt du département : contrôle du plafond avant expédition."""
+    """Mise à disposition depuis le stock du quartier : contrôle du plafond avant expédition."""
     access.require(can_manage(actor, m), "La mise à disposition revient au responsable du quartier.")
     if m.status != "active":
         raise DomainError("Commerçant non actif.")
     c = contract(m)
     if not c:
         raise DomainError("Aucun contrat actif : signez d'abord les conditions.")
-    source = organization.central_location(m.quartier.commune.department_id)
+    source = organization.quartier_location(m.quartier_id)  # chaîne verticale : le quartier sert ses commerçants
+    if source is None:
+        raise DomainError("Aucun stock de quartier pour ce commerçant.")
     dest = location(m)
     transit = organization.transit_location(source.department_id)
     value, cost_value, lines = Decimal("0"), Decimal("0"), []
@@ -327,8 +332,7 @@ def declare(actor, m, kind, product_id, quantity, unit_price=None, note="", idem
     if kind == "return":
         if c.regime == "credit_sale":
             raise DomainError("Sous le régime A, un retour est un avoir commercial à valider par la direction.")
-        target = organization.location_for_point(m.contact_point_id) if m.contact_point_id else \
-            organization.central_location(loc.department_id)
+        target = organization.quartier_location(m.quartier_id) or organization.central_location(loc.department_id)
         mv = inventory.move(product, quantity, "return", actor, source=loc, destination=target,
                             reference=("merchant", m.id), reason=note)
         emit("stock.transferred", mv.id, phase="returned", value=money(quantity * Decimal(mv.unit_cost)),

@@ -25,6 +25,7 @@ settings = {"signing_key": "dev-only-change-me", "timezone": "Africa/Dakar"}
 CHART = {
     "31": ("Stock — dépôts centraux", "asset"), "32": ("Stock — points de distribution", "asset"),
     "33": ("Stock — en consignation chez les commerçants", "asset"), "34": ("Stock — en transit", "asset"),
+    "35": ("Stock — communes", "asset"), "36": ("Stock — quartiers", "asset"),
     "401": ("Fournisseurs", "liability"), "411": ("Clients", "asset"), "4111": ("Commerçants — créances", "asset"),
     "4112": ("Prêts aux clients directs", "asset"), "4671": ("Workshop Cloud — rémunération GPU mobilisée", "asset"),
     "4711": ("Avances à justifier", "asset"), "4712": ("Écarts de caisse à justifier", "asset"),
@@ -39,7 +40,7 @@ CHART = {
 TREASURY = {"cash": "571", "wave": "5211", "orange_money": "5212", "credit": "4112", "gpu_wallet": "4671"}
 CENTRAL = {"cash": "5711", "wave": "5215", "orange_money": "5216"}
 SOURCES = {"caisse_point": "571", "caisse_centrale": "5711", "banque": "521", "wave": "5215", "avance": "4711"}
-STOCK = {"central": "31", "point": "32", "merchant": "33", "transit": "34"}
+STOCK = {"central": "31", "point": "32", "merchant": "33", "transit": "34", "commune": "35", "quartier": "36"}
 DIM_KEYS = ("department_id", "commune_id", "quartier_id", "point_id", "merchant_id", "product_id", "supplier_id",
             "category")
 LABELS = {

@@ -88,6 +88,19 @@ def notify(user_id, category, title, body="", link="", email=False, dedup_key=No
     return n
 
 
+def notify_owners(actor, title, body="", link=""):
+    """Le propriétaire est avisé (notification + email) des actions sensibles : produits, facturation, secrétaires.
+
+    Le propriétaire qui agit lui-même n'est pas notifié ; l'action de sa secrétaire, si."""
+    who = getattr(actor, "display_name", "") or getattr(actor, "pseudo", "") or "Un responsable"
+    owners = Session.scalars(select(User.id).where(User.is_owner.is_(True), User.is_system.is_(False),
+                                                   User.state.notin_(("disabled", "closed")))).all()
+    for uid in owners:
+        if actor is not None and uid == actor.id:
+            continue
+        notify(uid, "owner_watch", title, f"{body}\nPar : {who}".strip(), link=link, email=True)
+
+
 def notify_many(user_ids, *args, **kwargs):
     for uid in {u for u in user_ids if u}:
         kw = dict(kwargs)

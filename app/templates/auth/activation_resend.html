@@ -1,0 +1,12 @@
+{% extends "auth/_layout.html" %}
+{% block title %}Lien d'activation{% endblock %}
+{% block card %}
+<h1>Recevoir un nouveau lien d'activation</h1>
+<p class="muted">Indiquez l'adresse email de votre compte. Si votre compte attend encore son activation, un nouveau lien vous est envoyé ; l'ancien ne fonctionne plus.</p>
+<form data-ajax class="form" method="post">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="field"><label for="email">Adresse email</label><input id="email" type="email" name="email" required autocomplete="email" autofocus></div>
+  <button class="btn btn-lg btn-block" type="submit">Envoyer un nouveau lien</button>
+</form>
+<p class="center small" style="margin-top:1rem"><a href="{{ url_for('auth.login') }}">Retour à la connexion</a></p>
+{% endblock %}

@@ -32,13 +32,20 @@ def _build_lines(actor, sale, items, category, location):
     subtotal, cost_total = Decimal("0"), Decimal("0")
     for product, quantity in items:
         quantity = qty(quantity)
-        price = product.price_for(category)
-        if price <= 0:
-            raise DomainError(f"Prix non défini pour « {product.name} ».")
         stock_qty = quantity * product.sale_factor
         mv = inventory.move(product, stock_qty, "sale", actor, source=location, reference=("sale", sale.id))
         unit_cost = (Decimal(mv.unit_cost) * product.sale_factor).quantize(Decimal("0.0001"))
-        line_total = money(price * quantity)
+        # Prix lot par lot, le plus ancien d'abord ; la part hors lot au prix courant du produit.
+        allocations = getattr(mv, "lot_allocations", [])
+        factor = product.sale_factor or Decimal("1")
+        lotted = sum((q for _, q in allocations), Decimal("0"))
+        amount = sum((lot.price_for(category) * q / factor for lot, q in allocations), Decimal("0"))
+        amount += product.price_for(category) * (stock_qty - lotted) / factor
+        if any(lot.price_for(category) <= 0 for lot, _ in allocations) or \
+                (stock_qty > lotted and product.price_for(category) <= 0):
+            raise DomainError(f"Prix non défini pour « {product.name} ».")
+        line_total = money(amount)
+        price = money(line_total / quantity)
         Session.add(SaleLine(sale_id=sale.id, product_id=product.id, name=product.name, quantity=quantity,
                              unit_price=price, line_total=line_total, unit_cost=unit_cost))
         subtotal += line_total
@@ -176,7 +183,7 @@ def send_invoice_email(actor, inv, email=None):
     target = (email or (inv.sale.customer.email if inv.sale.customer else "") or "").strip()
     if not target:
         raise DomainError("Aucune adresse email pour ce client.")
-    mailer.send_email(target, f"Facture {inv.number} — Y-Thioune", "receipt", invoice=inv, sale=inv.sale,
+    mailer.send_email(target, f"Facture {inv.number} — Yessal-Gui", "receipt", invoice=inv, sale=inv.sale,
                       link=invoice_url(inv), text=f"Votre facture {inv.number} : {invoice_url(inv)}")
     Session.add(InvoiceEvent(invoice_id=inv.id, kind="sent_email", detail=target[:255], actor_id=actor.id))
 
@@ -187,7 +194,7 @@ def whatsapp_link(actor, inv, phone=None):
     if not phone:
         raise DomainError("Aucun numéro WhatsApp pour ce client.")
     digits = "".join(c for c in phone if c.isdigit())
-    text = f"Y-Thioune — facture {inv.number} : {inv.sale.total} FCFA. Consultez-la : {invoice_url(inv)}"
+    text = f"Yessal-Gui — facture {inv.number} : {inv.sale.total} FCFA. Consultez-la : {invoice_url(inv)}"
     Session.add(InvoiceEvent(invoice_id=inv.id, kind="sent_whatsapp", detail=phone, actor_id=actor.id))
     return f"https://wa.me/{digits}?text={quote(text)}"
 

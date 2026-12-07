@@ -1,12 +1,12 @@
 <header class="topbar">
   <div class="container">
     <a class="brand" href="{{ url_for('public.home') }}">
-      <img src="{{ url_for('static', filename='img/logo-y.svg') }}" alt="">
-      <span>Y-Thioune<small>Le bon produit, près de chez vous.</small></span>
+      <img src="{{ url_for('static', filename='img/logo.png') }}" alt="">
+      <span>Yessal-Gui<small>Le bon produit, près de chez vous.</small></span>
     </a>
     <nav class="nav-links" aria-label="Navigation principale">
+      <a href="{{ url_for('public.home') }}" class="{{ 'active' if request.endpoint == 'public.home' }}">Accueil</a>
       {% if current_user and current_user.state == 'active' %}
-        <a href="{{ url_for('account.catalog_page') }}">Produits</a>
         {% if is_staff %}<a href="{{ url_for('staff.home') }}">Gestion</a>{% endif %}
         {% if is_merchant %}<a href="{{ url_for('merchant.home') }}">Mon commerce</a>{% endif %}
       {% else %}
@@ -15,7 +15,7 @@
       <a href="{{ url_for('public.discover') }}">Découvrir</a>
       <a href="{{ url_for('public.scanner') }}"><i class="fa-solid fa-qrcode"></i> Scanner</a>
     </nav>
-    <div class="row" style="gap:.3rem;margin-left:auto">
+    <div class="row top-actions" style="gap:.3rem;margin-left:auto">
       {% if current_user %}
         <a class="icon-btn" href="{{ url_for('account.notifications') }}" title="Notifications">
           <i class="fa-regular fa-bell"></i>{% if unread_notifications %}<span class="dot">{{ unread_notifications if unread_notifications < 100 else '99+' }}</span>{% endif %}
@@ -26,7 +26,27 @@
       {% else %}
         <a class="btn btn-sm" href="{{ url_for('auth.login') }}">Connexion</a>
       {% endif %}
-      <button class="icon-btn menu-toggle" id="nav-toggle" type="button" aria-label="Menu"><i class="fa-solid fa-bars"></i></button>
     </div>
+    <button class="icon-btn menu-toggle" id="nav-toggle" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="mobile-menu"><i class="fa-solid fa-bars"></i>{% if current_user and unread_notifications %}<span class="dot">{{ unread_notifications if unread_notifications < 100 else '99+' }}</span>{% endif %}</button>
+  </div>
+  {# Menu unique sur mobile : toutes les options (site, espace, compte) derrière le bouton de droite. #}
+  <div class="mobile-menu" id="mobile-menu" hidden>
+    {% if current_user %}
+      <div class="side-shop"><span class="sw" style="--c:var(--blue-600)">{% if current_user.photo %}<img src="{{ url_for('account.photo', kind='user', obj_id=current_user.id) }}" alt="">{% else %}{{ current_user.display_name | initials }}{% endif %}</span>
+        <span><strong style="display:block;color:var(--ink);line-height:1.2">{{ current_user.display_name }}</strong><small class="muted">@{{ current_user.pseudo }}</small></span></div>
+      {% include "partials/side_nav.html" %}
+    {% endif %}
+    <nav class="side-nav">
+      <div class="side-title">Yessal-Gui</div>
+      <a href="{{ url_for('public.home') }}"><i class="fa-solid fa-house"></i>Accueil</a>
+      {% if not (current_user and current_user.state == 'active') %}<a href="{{ url_for('public.catalog') }}"><i class="fa-solid fa-store"></i>Catalogue</a>{% endif %}
+      <a href="{{ url_for('public.discover') }}"><i class="fa-solid fa-compass"></i>Découvrir</a>
+      <a href="{{ url_for('public.scanner') }}"><i class="fa-solid fa-qrcode"></i>Scanner un produit</a>
+      {% if current_user %}
+        <form method="post" action="{{ url_for('auth.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="menu-logout" type="submit"><i class="fa-solid fa-right-from-bracket"></i>Déconnexion</button></form>
+      {% else %}
+        <a href="{{ url_for('auth.login') }}"><i class="fa-solid fa-right-to-bracket"></i>Connexion</a>
+      {% endif %}
+    </nav>
   </div>
 </header>

@@ -7,7 +7,7 @@ import hmac
 
 from flask import Blueprint, abort, current_app, jsonify, request
 
-from ..services import catalog, gpu, local, payments
+from ..services import catalog, local, payments
 from ..utils import DomainError
 from .helpers import api_limiter, client_ip
 
@@ -61,16 +61,6 @@ def metrics():
              "ytioune_outbox_unpublished "
              f"{Session.scalar(select(func.count()).select_from(OutboxEvent).where(OutboxEvent.published_at.is_(None))) or 0}"]
     return Response(platform.metrics(lines), mimetype="text/plain; version=0.0.4")
-
-
-@bp.post("/gpu/contributions")
-def gpu_contribution():
-    """Workshop Cloud crédite une contribution reconnue (référence unique : rejouable sans doublon)."""
-    _service_auth()
-    data = request.get_json(silent=True) or {}
-    entry, created = gpu.credit_contribution(str(data.get("reference") or ""), data.get("user_id"),
-                                             data.get("amount"), {"task": str(data.get("task") or "")[:80]})
-    return jsonify(ok=True, created=created, entry=entry.id), 201 if created else 200
 
 
 @bp.get("/local/snapshot")

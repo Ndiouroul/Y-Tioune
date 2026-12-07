@@ -1,29 +1,37 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
-{% block title %}Acteurs{% endblock %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head, drawer, drawer_button %}
+{% block title %}{{ group_label or 'Acteurs' }}{% endblock %}
 {% block main %}
-{% call page_head('Acteurs et comptes', 'Création par email uniquement : la personne choisit elle-même pseudonyme et mot de passe.') %}{% endcall %}
-<div class="grid g2">
-  {% if can_create_customer %}<div class="card"><div class="card-body"><h3><i class="fa-solid fa-user-plus"></i> Nouveau client direct</h3>
-    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="customer">
+{% set new_label = "Nouveau compte propriétaire" if current_user.is_system else ("Nouvel agent de terrain" if group == "agents" else ("Nouveau responsable" if group == "responsables" else "Nouvel acteur")) %}
+{% call page_head(group_label or 'Acteurs et comptes', 'Création par email uniquement : la personne choisit elle-même pseudonyme et mot de passe.') %}
+  {% if can_create_customer %}{{ drawer_button('d-client', 'Nouveau client', 'fa-user-plus', 'btn btn-outline') }}{% endif %}
+  {% if creatable %}{{ drawer_button('d-acteur', new_label, 'fa-user-tie') }}{% endif %}
+{% endcall %}
+{% if pending %}<div class="card" style="margin-bottom:1.2rem"><div class="card-head"><h3>Rôles à valider</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for r in pending %}<tr><td>{{ r.user.email }}</td><td>{{ ROLES[r.role] }}</td><td class="right"><form method="post" class="row" style="gap:.3rem;justify-content:flex-end">{{ csrf() }}<input type="hidden" name="assignment_id" value="{{ r.id }}"><button class="btn btn-sm" name="action" value="validate">Valider</button><button class="btn btn-sm btn-danger" name="action" value="reject">Refuser</button></form></td></tr>{% endfor %}
+</tbody></table></div></div>{% endif %}
+<div class="card"><div class="card-head"><h3>Comptes</h3><form method="get"><input name="q" value="{{ q }}" placeholder="Email ou nom"></form></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Compte</th><th>Rôles</th><th>État</th><th>Créé le</th></tr></thead><tbody>
+  {% for u in users %}<tr><td><div class="cell-media">{% if u.photo %}<img class="thumb thumb-round" src="{{ url_for('account.photo', kind='user', obj_id=u.id) }}" alt="">{% else %}<span class="thumb thumb-round"></span>{% endif %}<a href="{{ url_for('staff.actor_detail', user_id=u.id) }}">{{ u.email }}</a></div></td><td class="small">{% for r in u.roles if r.status != 'revoked' %}{{ ROLES[r.role] }}{{ ', ' if not loop.last }}{% else %}{{ {'direct':'Client','transformer':'Transformateur','reseller':'Revendeur'}[u.commercial_category] }}{% endfor %}</td><td>{{ badge(u.state) }}</td><td>{{ u.created_at | dt('%d/%m/%Y') }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Aucun compte.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% if can_create_customer %}
+{% call drawer('d-client', 'Nouveau client direct', 'fa-user-plus', "Le client reçoit un lien d'activation par email et choisit lui-même son pseudonyme et son mot de passe.") %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="customer">
       <div class="field"><label>Email du client</label><input type="email" name="email" required></div>
       <div class="field"><label>Point de distribution</label><select name="point_id" required>{% for id, name in scopes.point %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
-      <button class="btn" type="submit">Créer et envoyer le lien d'activation</button></form></div></div>{% endif %}
-  {% if creatable %}<div class="card"><div class="card-body"><h3><i class="fa-solid fa-user-tie"></i> Nouvel acteur</h3>
-    <form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="staff">
+      <button class="btn" type="submit">Créer et envoyer le lien d'activation</button></form>
+{% endcall %}
+{% endif %}
+{% if creatable %}
+{% call drawer('d-acteur', new_label, 'fa-user-tie', "La personne reçoit un lien d'activation par email et choisit elle-même son pseudonyme et son mot de passe.") %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="staff">
       <div class="field"><label>Email</label><input type="email" name="email" required></div>
       <div class="field"><label>Rôle</label><select name="role" required>{% for r in creatable %}<option value="{{ r }}">{{ ROLES[r] }}</option>{% endfor %}</select></div>
       <div class="field"><label>Périmètre</label><select name="scope_id"><option value="">Global (direction, comptable)</option>
         {% for kind, label in (('department','Départements'),('commune','Communes'),('quartier','Quartiers'),('point','Points')) %}{% if scopes[kind] %}<optgroup label="{{ label }}">{% for id, name in scopes[kind] %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</optgroup>{% endif %}{% endfor %}</select>
         <small class="muted">Le périmètre doit correspondre au rôle (point pour un responsable de point, quartier pour un agent…).</small></div>
       <div class="field"><label>Accès temporaire jusqu'au (facultatif)</label><input type="date" name="expires_on"></div>
-      <button class="btn" type="submit">Créer</button></form></div></div>{% endif %}
-</div>
-{% if pending %}<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Rôles à valider</h3></div><div class="table-wrap"><table class="table"><tbody>
-  {% for r in pending %}<tr><td>{{ r.user.email }}</td><td>{{ ROLES[r.role] }}</td><td class="right"><form method="post" class="row" style="gap:.3rem;justify-content:flex-end">{{ csrf() }}<input type="hidden" name="assignment_id" value="{{ r.id }}"><button class="btn btn-sm" name="action" value="validate">Valider</button><button class="btn btn-sm btn-danger" name="action" value="reject">Refuser</button></form></td></tr>{% endfor %}
-</tbody></table></div></div>{% endif %}
-<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Comptes</h3><form method="get"><input name="q" value="{{ q }}" placeholder="Email ou nom"></form></div>
-  <div class="table-wrap"><table class="table"><thead><tr><th>Compte</th><th>Rôles</th><th>État</th><th>Créé le</th></tr></thead><tbody>
-  {% for u in users %}<tr><td><a href="{{ url_for('staff.actor_detail', user_id=u.id) }}">{{ u.email }}</a></td><td class="small">{% for r in u.roles if r.status != 'revoked' %}{{ ROLES[r.role] }}{{ ', ' if not loop.last }}{% else %}{{ {'direct':'Client','transformer':'Transformateur','reseller':'Revendeur'}[u.commercial_category] }}{% endfor %}</td><td>{{ badge(u.state) }}</td><td>{{ u.created_at | dt('%d/%m/%Y') }}</td></tr>{% else %}<tr><td colspan="4" class="muted">Aucun compte.</td></tr>{% endfor %}
-  </tbody></table></div></div>
+      <button class="btn" type="submit">Créer et envoyer le lien d'activation</button></form>
+{% endcall %}
+{% endif %}
 {% endblock %}

@@ -203,7 +203,7 @@ def record_expense(actor, form, proof=""):
         department_id = organization.department_of_point(point)
         dims = organization.dims_for_point(point)
     else:
-        access.require(access.has_role(actor, *access.SUPPLY_ROLES, "accountant"), "Dépense non autorisée.")
+        access.require(access.has_role(actor, "owner", "department_manager", "accountant"), "Dépense non autorisée.")
         dims = {"department_id": department_id} if department_id else {}
     if source == "caisse_point" and not point_id:
         raise DomainError("La caisse d'un point ne peut financer qu'une dépense de ce point.")

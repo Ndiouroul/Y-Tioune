@@ -1,0 +1,16 @@
+{# Analyse par l'IA de Y-GPU (socle.ai_review) : aide à la vérification, la décision reste humaine. Variable : review #}
+{% set r = review or {} %}{% set res = r.get('result') or {} %}
+<div class="notice small" style="margin-top:.8rem"><strong><i class="fa-solid fa-robot"></i>
+  {% if r.get('state') == 'done' %}Analyse IA : {{ res.get('coherence') or res.get('status') or 'analysé' }}{% if res.get('confidence') is not none %} ({{ ((res.get('confidence') or 0) * 100) | round | int }} %){% endif %}
+  {% elif r.get('state') == 'pending' %}Analyse IA en cours
+  {% elif r.get('state') == 'unavailable' %}Analyse IA en attente (serveur GPU indisponible)
+  {% elif r.get('state') == 'refused' %}Analyse IA impossible
+  {% elif r.get('state') == 'disabled' %}Analyse IA non configurée
+  {% else %}Analyse IA à venir{% endif %}</strong>
+  {% if res.get('summary') %}<div>{{ res.get('summary') }}</div>{% endif %}
+  {% if res.get('fields') %}<ul>{% for f in res.get('fields') %}<li>{{ f.get('name') }} : <strong>{{ f.get('value') if f.get('value') is not none else '—' }}</strong>{% if f.get('provenance', {}).get('source') %} <span class="muted">({{ f.provenance.source }})</span>{% endif %}</li>{% endfor %}</ul>{% endif %}
+  {% set issues = res.get('findings') or res.get('detected_issues') or [] %}
+  {% if issues %}<div>Points à vérifier :</div><ul>{% for i in issues %}<li>{{ i.get('message') or i.get('description') or i if i is mapping else i }}</li>{% endfor %}</ul>{% endif %}
+  {% if r.get('error') %}<div class="muted">{{ r.get('error') }}</div>{% endif %}
+  <div class="muted">Proposition d'analyse : la décision reste humaine.</div>
+</div>

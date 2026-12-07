@@ -1,9 +1,16 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% from "partials/macros.html" import badge, empty, csrf, page_head, drawer, drawer_button %}
 {% block title %}Organisation{% endblock %}
 {% block main %}
-{% call page_head('Organisation territoriale', 'Département → commune → quartier → point de distribution') %}{% endcall %}
-{% if has_any('owner') %}<form method="post" class="row card card-body" style="gap:.5rem;margin-bottom:1rem">{{ csrf() }}<input type="hidden" name="kind" value="department"><input name="name" placeholder="Nouveau département" required class="grow"><button class="btn" type="submit">Créer</button></form>{% endif %}
+{% set editable = not current_user.is_system %}
+{% call page_head('Organisation territoriale', 'Département → commune → quartier → point de distribution') %}
+  {% if editable %}
+    {% if has_any('owner') %}{{ drawer_button('d-departement', 'Nouveau département', 'fa-map', 'btn btn-outline') }}{% endif %}
+    {% if scopes.department %}{{ drawer_button('d-commune', 'Nouvelle commune', 'fa-city', 'btn btn-outline') }}{% endif %}
+    {% if scopes.commune %}{{ drawer_button('d-quartier', 'Nouveau quartier', 'fa-house-chimney', 'btn btn-outline') }}{% endif %}
+    {% if scopes.quartier %}<a class="btn" href="{{ url_for('staff.points_page') }}#d-point"><i class="fa-solid fa-plus"></i> Nouveau point de vente</a>{% endif %}
+  {% endif %}
+{% endcall %}
 {% for d in departments %}
 <div class="card" style="margin-bottom:1rem"><div class="card-head"><h3><i class="fa-solid fa-map"></i> {{ d.name }} <small class="muted">{{ d.code }}</small></h3></div><div class="card-body">
   {% for c in d.communes %}
@@ -11,14 +18,40 @@
     <div style="padding-left:1.2rem">
     {% for q in c.quartiers %}
       <div style="margin:.4rem 0"><strong><i class="fa-solid fa-house-chimney"></i> {{ q.name }}</strong>
-        <ul class="small" style="margin:.2rem 0 .4rem">{% for p in q.points %}<li><a href="{{ url_for('staff.point_detail', point_id=p.id) }}">{{ p.name }}</a> <span class="muted">{{ p.code }}</span> {{ badge('active' if p.active else 'disabled') }}</li>{% endfor %}</ul>
-        <form method="post" class="row" style="gap:.4rem">{{ csrf() }}<input type="hidden" name="kind" value="point"><input type="hidden" name="parent_id" value="{{ q.id }}"><input name="name" placeholder="Nouveau point" required><input name="address" placeholder="Adresse"><input name="wave_account" placeholder="Compte Wave"><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+        <ul class="small" style="margin:.2rem 0 .4rem">{% for p in q.points %}<li><a href="{{ url_for('staff.point_detail', point_id=p.id) }}">{{ p.name }}</a> <span class="muted">{{ p.code }}</span> {{ badge('active' if p.active else 'disabled') }}</li>{% else %}<li class="muted">Aucun point.</li>{% endfor %}</ul>
       </div>
-    {% endfor %}
-    <form method="post" class="row" style="gap:.4rem;margin:.4rem 0">{{ csrf() }}<input type="hidden" name="kind" value="quartier"><input type="hidden" name="parent_id" value="{{ c.id }}"><input name="name" placeholder="Nouveau quartier" required><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+    {% else %}<p class="muted small">Aucun quartier.</p>{% endfor %}
     </div>
-  {% endfor %}
-  <form method="post" class="row" style="gap:.4rem;margin-top:.6rem">{{ csrf() }}<input type="hidden" name="kind" value="commune"><input type="hidden" name="parent_id" value="{{ d.id }}"><input name="name" placeholder="Nouvelle commune" required><button class="btn btn-sm btn-outline" type="submit">Ajouter</button></form>
+  {% else %}<p class="muted small">Aucune commune.</p>{% endfor %}
 </div></div>
 {% else %}{{ empty('fa-sitemap', 'Aucun département.') }}{% endfor %}
+{% if editable %}
+{% if has_any('owner') %}
+{% call drawer('d-departement', 'Nouveau département', 'fa-map', "Choisissez un département du Sénégal et associez-lui son gérant : seul point d'entrée des produits de ce département.") %}
+  {% if official %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="kind" value="department">
+    <div class="field"><label for="dep-name">Département</label><select id="dep-name" name="name" required><option value="">— choisir —</option>{% for region, deps in official.items() %}<optgroup label="Région de {{ region }}">{% for d in deps %}<option value="{{ d }}">{{ d }}</option>{% endfor %}</optgroup>{% endfor %}</select></div>
+    <div class="field"><label for="dep-manager">Email du gérant</label><input id="dep-manager" name="manager_email" type="email" maxlength="254" placeholder="gerant@exemple.sn"><span class="help">Facultatif : en attendant de recruter, vous gérez vous-même le département. Le gérant reçoit un lien pour activer son compte et compléter son inscription ; vous pourrez aussi l'ajouter plus tard depuis Responsables.</span></div>
+    <button class="btn" type="submit">Ouvrir le département</button></form>
+  {% else %}<p class="muted">Tous les départements du Sénégal sont déjà ouverts.</p>{% endif %}
+{% endcall %}
+{% endif %}
+{% if scopes.department %}
+{% call drawer('d-commune', 'Nouvelle commune', 'fa-city') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="kind" value="commune">
+    <div class="field"><label for="com-parent">Département</label><select id="com-parent" name="parent_id" required>{% for id, name in scopes.department %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="com-name">Commune (référentiel national)</label><input id="com-name" name="name" required maxlength="120" list="com-official" placeholder="Choisir dans la liste">
+      <datalist id="com-official">{% for id, name in scopes.department %}{% for n, code in senegal_communes(name) %}<option value="{{ n }}">{{ name }}</option>{% endfor %}{% endfor %}</datalist></div>
+    <button class="btn" type="submit">Créer la commune</button></form>
+{% endcall %}
+{% endif %}
+{% if scopes.commune %}
+{% call drawer('d-quartier', 'Nouveau quartier', 'fa-house-chimney') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="kind" value="quartier">
+    <div class="field"><label for="qr-parent">Commune</label><select id="qr-parent" name="parent_id" required>{% for id, name in scopes.commune %}<option value="{{ id }}">{{ name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="qr-name">Nom du quartier</label><input id="qr-name" name="name" required maxlength="120" placeholder="Thiaroye"></div>
+    <button class="btn" type="submit">Créer le quartier</button></form>
+{% endcall %}
+{% endif %}
+{% endif %}
 {% endblock %}

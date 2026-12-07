@@ -1,0 +1,50 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, page_head, drawer, drawer_button %}
+{% block title %}Produits{% endblock %}
+{% block main %}
+{% set editable = can_edit and not current_user.is_system %}
+{% call page_head('Produits', "Produits génériques : un nom et une unité. Ils servent sur les factures d'achat et deviennent des produits réels (visibles au catalogue) dès leur première entrée en stock.") %}
+  <form method="get"><input name="q" value="{{ q }}" placeholder="Rechercher" aria-label="Rechercher un produit"></form>
+  {% if editable %}{{ drawer_button('d-famille', 'Nouvelle famille', 'fa-layer-group', 'btn btn-outline') }}{{ drawer_button('d-produit', 'Nouveau produit') }}{% endif %}
+{% endcall %}
+<div class="card" style="margin-bottom:1rem"><div class="card-head"><h3>Produits génériques <small class="muted">({{ generics|length }})</small></h3></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th>Unité</th><th>Famille</th><th>Créé le</th>{% if can_modify %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for p in generics %}<tr><td><div class="cell-media">{% if p.image %}<img class="thumb" src="{{ url_for('public.media', key=p.image) }}" alt="">{% else %}<span class="thumb"></span>{% endif %}<div>{{ p.name }}<div class="muted small">{{ p.sku }}</div></div></div></td><td class="small">{{ p.stock_unit }}</td><td class="small">{{ p.family.name if p.family else '—' }}</td><td class="small">{{ p.created_at | dt('%d/%m/%Y') }}</td>{% if can_modify %}<td class="right">{{ drawer_button('d-edit-' ~ p.id, 'Modifier', 'fa-pen', 'btn btn-sm btn-outline') }}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="5" class="muted">Aucun produit générique en attente d'un premier achat.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+<div class="card"><div class="card-head"><h3>Produits réels <small class="muted">({{ real|length }})</small></h3><a class="btn btn-sm btn-outline" href="{{ url_for('staff.catalog_page') }}">Ouvrir le catalogue</a></div>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Produit</th><th>Unité</th><th>Famille</th><th>En stock depuis</th>{% if can_modify %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for p in real %}<tr><td><div class="cell-media">{% if p.image %}<img class="thumb" src="{{ url_for('public.media', key=p.image) }}" alt="">{% else %}<span class="thumb"></span>{% endif %}<div><a href="{{ url_for('staff.product_detail', product_id=p.id) }}">{{ p.name }}</a><div class="muted small">{{ p.sku }}</div></div></div></td><td class="small">{{ p.stock_unit }}</td><td class="small">{{ p.family.name if p.family else '—' }}</td><td class="small">{{ p.realized_at | dt('%d/%m/%Y') }}</td>{% if can_modify %}<td class="right">{{ drawer_button('d-edit-' ~ p.id, 'Modifier', 'fa-pen', 'btn btn-sm btn-outline') }}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="5" class="muted">Aucun produit réel : validez une facture d'achat pour faire entrer du stock.</td></tr>{% endfor %}
+  </tbody></table></div></div>
+{% if editable %}
+{% call drawer('d-produit', 'Nouveau produit générique', 'fa-tag', "Un produit par façon de le vendre : « Huile en bouteille », « Huile en sachet » et « Huile en vrac » sont trois produits. Exemple : « Oignon » en kg ; une facture de 10 sacs de 25 kg fera entrer 250 kg en stock.") %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="generic">
+    <div class="field"><label for="g-name">Nom</label><input id="g-name" name="name" required minlength="2" maxlength="160" placeholder="Oignon"></div>
+    <div class="field"><label for="g-unit">Unité</label><select id="g-unit" name="unit" required><option value="">— choisir —</option>{% for u in units %}<option value="{{ u.code }}">{{ u.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="g-family">Famille (facultatif)</label><select id="g-family" name="family_id"><option value="">—</option>{% for fm in families %}<option value="{{ fm.id }}">{{ fm.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="g-photo">Photo du produit</label><input id="g-photo" type="file" name="image" accept="image/jpeg,image/png,image/webp"><small class="muted">Recommandée : elle apparaîtra au catalogue.</small></div>
+    <div class="field"><label for="g-desc">Description (facultatif)</label><textarea id="g-desc" name="description" rows="3" maxlength="2000"></textarea></div>
+    <button class="btn" type="submit">Créer le produit générique</button></form>
+{% endcall %}
+{% call drawer('d-famille', 'Nouvelle famille', 'fa-layer-group', "Regroupe des produits proches pour les rapports (ex. « Huile alimentaire » pour l'huile en bouteille, en sachet et en vrac).") %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="family">
+    <div class="field"><label for="f-name">Nom de la famille</label><input id="f-name" name="name" required maxlength="120" placeholder="Huile alimentaire"></div>
+    <div class="field"><label for="f-cat">Catégorie (facultatif)</label><input id="f-cat" name="category" maxlength="80" placeholder="Épicerie"></div>
+    <button class="btn" type="submit">Créer la famille</button></form>
+{% endcall %}
+{% endif %}
+{% if can_modify %}{% for p in generics + real %}
+{% call drawer('d-edit-' ~ p.id, 'Modifier « ' ~ p.name ~ ' »', 'fa-pen', ("L'unité se change tant que le produit n'a jamais été en stock." if p.is_generic else "Produit en stock : son unité ne change plus. Les prix se gèrent par lot, sur les factures d'achat.")) %}
+  <form class="form" method="post" enctype="multipart/form-data" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="update"><input type="hidden" name="product_id" value="{{ p.id }}">
+    <div class="field"><label for="e-name-{{ p.id }}">Nom</label><input id="e-name-{{ p.id }}" name="name" value="{{ p.name }}" required minlength="2" maxlength="160"></div>
+    <div class="field"><label for="e-unit-{{ p.id }}">Unité</label><select id="e-unit-{{ p.id }}" name="unit" {{ 'disabled' if not p.is_generic }}>{% for u in units %}<option value="{{ u.code }}" {{ 'selected' if u.code == p.sale_unit }}>{{ u.label }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="e-family-{{ p.id }}">Famille</label><select id="e-family-{{ p.id }}" name="family_id"><option value="">—</option>{% for fm in families %}<option value="{{ fm.id }}" {{ 'selected' if fm.id == p.family_id }}>{{ fm.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="e-photo-{{ p.id }}">{{ 'Remplacer la photo' if p.image else 'Photo du produit' }}</label><input id="e-photo-{{ p.id }}" type="file" name="image" accept="image/jpeg,image/png,image/webp"></div>
+    <div class="field"><label for="e-desc-{{ p.id }}">Description</label><textarea id="e-desc-{{ p.id }}" name="description" rows="3" maxlength="2000">{{ p.description }}</textarea></div>
+    <div class="field"><label for="e-barcode-{{ p.id }}">Code-barres (facultatif)</label><input id="e-barcode-{{ p.id }}" name="barcode" value="{{ p.barcode or '' }}"></div>
+    <label class="check"><input type="checkbox" name="available" value="1" {{ 'checked' if p.available }}> Disponible à la commande</label>
+    <button class="btn" type="submit">Enregistrer les modifications</button></form>
+{% endcall %}
+{% endfor %}{% endif %}
+{% endblock %}

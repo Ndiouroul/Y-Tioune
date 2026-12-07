@@ -61,15 +61,39 @@ def activate(token):
     try:
         _, user = identity.get_activation(token)
     except DomainError as exc:
-        return render_template("auth/link_invalid.html", message=str(exc)), 400
+        return render_template("auth/link_invalid.html", message=str(exc), resend_token=token), 400
     if request.method == "POST":
         auth_limiter.check(f"activate:{client_ip()}")
         user = identity.activate(token, request.form.get("pseudo"), request.form.get("password"),
                                  request.form.get("password2"))
         login_session(user)
-        flash("Compte activé. Complétez votre profil et vérifiez votre téléphone.", "success")
+        flash("Compte activé. Complétez votre profil : photo, nom et téléphone.", "success")
         return redirect(url_for("account.profile"))
     return render_template("auth/activate.html", email=user.email)
+
+
+RESEND_MESSAGE = ("Si un compte en attente d'activation correspond, un nouveau lien vient d'être envoyé à son adresse "
+                  "email. Pensez à vérifier les courriers indésirables.")
+
+
+@bp.route("/activation/<token>/nouveau-lien", methods=["POST"])
+def activation_resend_token(token):
+    """Lien expiré ou remplacé : un nouveau lien est envoyé à l'adresse du compte."""
+    auth_limiter.check(f"resend:{client_ip()}")
+    identity.resend_from_token(token, base_url())
+    flash(RESEND_MESSAGE, "info")
+    return redirect(url_for("auth.login"))
+
+
+@bp.route("/activation/renvoyer", methods=["GET", "POST"])
+def activation_resend():
+    """« Je n'ai pas reçu mon lien d'activation » : nouvel envoi à partir de l'adresse email."""
+    if request.method == "POST":
+        auth_limiter.check(f"resend:{client_ip()}")
+        identity.resend_by_email(request.form.get("email"), base_url())
+        flash(RESEND_MESSAGE, "info")
+        return redirect(url_for("auth.login"))
+    return render_template("auth/activation_resend.html")
 
 
 @bp.route("/mot-de-passe/oublie", methods=["GET", "POST"])

@@ -88,6 +88,7 @@ def advisory_lock(engine, key):
             conn.commit()
 
 
-def lock_row(query):
-    """SELECT … FOR UPDATE sur PostgreSQL (ignoré par SQLite, qui sérialise les écritures)."""
-    return query.with_for_update() if is_postgres() else query
+def lock_row(query, skip_locked=False):
+    """SELECT … FOR UPDATE sur PostgreSQL (ignoré par SQLite, qui sérialise les écritures).
+    `skip_locked` : les lignes déjà verrouillées par un autre processus sont sautées (files de travail)."""
+    return query.with_for_update(skip_locked=skip_locked) if is_postgres() else query

@@ -97,9 +97,26 @@ def invoice(token):
     return render_template("public/invoice.html", inv=inv, sale=inv.sale)
 
 
+@bp.route("/media/t/<path:key>")
+def media_signed(key):
+    """Accès temporaire à UN fichier pour le serveur GPU (readme_cons §11.5) : lien signé, expirant, sans session.
+    Couvre aussi les pièces privées (factures, contrats) : seul le détenteur du lien, valable 15 min, y accède."""
+    from ..socle import medialink
+    if ".." in key or not medialink.check(current_app.config["SECRET_KEY"], key, request.args.get("exp"),
+                                          request.args.get("sig")):
+        abort(404)
+    data = storage.get_bytes(key)
+    if data is None:
+        abort(404)
+    mime = mimetypes.guess_type(key)[0] or "application/octet-stream"
+    return Response(data, mimetype=mime, headers={"Cache-Control": "private, no-store",
+                                                  "X-Content-Type-Options": "nosniff",
+                                                  "Content-Security-Policy": "default-src 'none'"})
+
+
 @bp.route("/media/<path:key>")
 def media(key):
-    if not key.startswith("products/") or ".." in key:
+    if not key.startswith(("products/", "points/")) or ".." in key:  # images publiques uniquement
         abort(404)
     data = storage.get_bytes(key)
     if data is None:

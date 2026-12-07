@@ -11,3 +11,6 @@ processed_files
 docker-compose.yml
 README.md
 .backup.env
+
+# Configuration S3 générée (secrets)
+seaweedfs-s3.local.json

@@ -22,8 +22,7 @@ from ..utils import Conflict, DomainError, Forbidden, NotFound, money, utcnow
 from . import access, organization
 from .common import audit, emit, next_number, notify_many
 
-METHODS = {"cash": "Espèces", "wave": "Wave", "orange_money": "Orange Money", "credit": "Crédit client",
-           "gpu_wallet": "Rémunération GPU"}
+METHODS = {"cash": "Espèces", "wave": "Wave", "orange_money": "Orange Money", "credit": "Crédit client"}
 MOBILE = ("wave", "orange_money")
 STATUSES = {"initiated": "Initié", "pending": "En attente", "under_review": "En vérification",
             "confirmed": "Confirmé", "refused": "Refusé", "cancelled": "Annulé", "refunded": "Remboursé"}
@@ -144,7 +143,7 @@ def create(actor, purpose, amount, method, point_id=None, sale=None, order=None,
 
 
 # ------------------------------------------------------------------ encaissements au point
-def pay_sale(actor, sale, method, amount=None, transaction_ref="", proof=""):
+def pay_sale(actor, sale, method, amount=None, transaction_ref="", proof="", loan_days=None):
     access.require_point(actor, sale.point_id, ("owner", "quartier_manager", "point_manager"))
     if sale.status != "completed":
         raise DomainError("Vente annulée.")
@@ -154,31 +153,22 @@ def pay_sale(actor, sale, method, amount=None, transaction_ref="", proof=""):
         raise DomainError(f"Montant invalide : reste à payer {remaining} FCFA.")
     if method == "credit":
         from . import credit
-        loan = credit.grant_for_purchase(actor, sale.customer, amount, sale=sale)
+        loan = credit.grant_for_purchase(actor, sale.customer, amount, sale=sale, days=loan_days)
         pay = create(actor, "sale", amount, "credit", point_id=sale.point_id, sale=sale, payer_id=sale.customer_id,
                      loan_id=loan.id)
         _confirm(pay, actor, "system")
         return pay
-    if method == "gpu_wallet":
-        raise DomainError("La rémunération GPU se mobilise depuis l'espace client.")
     return create(actor, "sale", amount, method, point_id=sale.point_id, sale=sale, payer_id=sale.customer_id,
                   transaction_ref=transaction_ref, proof=proof)
 
 
 def pay_order(actor, order, method, transaction_ref="", proof="", loan_days=None):
-    """Paiement d'une commande au point (§9.4) ou, pour le client, via sa rémunération GPU."""
+    """Paiement d'une commande au point (§9.4)."""
     if order.status != "awaiting_payment":
         raise DomainError("La commande n'attend pas de paiement.")
     remaining = order.total - confirmed_total(order_id=order.id) - pending_total(order_id=order.id)
     if remaining <= 0:
         raise DomainError("Un paiement couvrant la commande est déjà en cours de vérification.")
-    if method == "gpu_wallet":
-        access.require(actor.id == order.customer_id, "Seul le client peut utiliser sa rémunération GPU.")
-        from . import gpu
-        pay = create(actor, "order", remaining, "gpu_wallet", point_id=order.point_id, order=order, payer_id=actor.id)
-        gpu.debit_for_payment(actor, pay)
-        _confirm(pay, actor, "system")
-        return pay
     access.require_point(actor, order.point_id, ("owner", "quartier_manager", "point_manager"))
     if method == "credit":
         from . import credit
@@ -280,9 +270,6 @@ def refund(actor, payment, amount, reason, key):
     payment.refunded_amount += amount
     if payment.refunded_amount >= payment.amount:
         set_status(payment, "refunded", actor, "review", reason)
-    if payment.method == "gpu_wallet":
-        from . import gpu
-        gpu.recredit_refund(payment, amount, rf.idempotency_key)
     if payment.method == "credit" and payment.loan_id:
         from . import credit
         credit.cancel_loan_amount(payment.loan_id, amount)

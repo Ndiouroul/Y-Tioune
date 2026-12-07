@@ -153,14 +153,21 @@ def review(actor, order, decision, note=""):
     if decision == "review":
         return transition(order, "pending_review", actor, note)
     point = Session.get(Point, order.point_id)
-    central = organization.central_location(organization.department_of_point(point))
-    if central is None:
-        raise DomainError("Aucun dépôt central actif pour ce département.")
+    # Le point n'a pas de stock propre : la commande est servie par le stock de son quartier (chaîne verticale).
+    source = organization.quartier_location(point.quartier_id)
+    if source is None:
+        raise DomainError("Aucun stock de quartier pour ce point.")
     for line in order.lines:
         stock_qty = line.quantity * line.product.sale_factor
-        inventory.reserve(order.id, line.product, central, stock_qty)
-    order.source_location_id = central.id
+        if inventory.available(source.id, line.product_id) < stock_qty:
+            raise DomainError(f"Stock du quartier insuffisant pour « {line.product.name} » : demandez un réassort "
+                              "à la commune ou proposez une alternative au client.")
+        inventory.reserve(order.id, line.product, source, stock_qty)
+    order.source_location_id = source.id
     transition(order, "approved", actor, note)
+    notify_many([u.id for u in organization.quartier_managers(point.quartier_id)], "order",
+                f"Commande {order.number} à préparer", f"Ravitaillez le point {point.name} depuis le stock du quartier.",
+                link=f"/gestion/commandes/{order.id}")
     notify(order.customer_id, "order", f"Commande {order.number} validée", "Elle est en cours de préparation.",
            link=f"/compte/commandes/{order.id}")
     return order
@@ -205,11 +212,11 @@ def ready_for_dispatch(actor, order):
 
 
 def _require_depot(actor, order):
+    """Préparation et expédition : le responsable du quartier qui ravitaille ce point."""
     point = Session.get(Point, order.point_id)
-    access.require(access.scope_covers(actor, "department", organization.department_of_point(point),
-                                       ("owner", "department_manager")) or
-                   access.can_manage_point(actor, order.point_id),
-                   "Préparation réservée au dépôt du département ou aux responsables du point.")
+    access.require(access.has_role(actor, "quartier_manager", "owner") and
+                   access.scope_covers(actor, "quartier", point.quartier_id, ("quartier_manager", "owner")),
+                   "Le ravitaillement du point revient au responsable de son quartier (ou au propriétaire).")
 
 
 def dispatch(actor, order):

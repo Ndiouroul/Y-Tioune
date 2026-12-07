@@ -20,7 +20,7 @@
       {% elif order.status == 'in_transit' %}<form method="post">{{ csrf() }}<button class="btn" name="action" value="receive">Confirmer la réception au point</button></form>
       {% elif order.status == 'awaiting_payment' %}
         <form method="post" class="form" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="pay">
-          <div class="grid g2"><div class="field"><label>Moyen de paiement</label><select name="method">{% for k, v in methods.items() if k != 'gpu_wallet' %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
+          <div class="grid g2"><div class="field"><label>Moyen de paiement</label><select name="method">{% for k, v in methods.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}</select></div>
           <div class="field"><label>Réf. transaction (Wave / OM)</label><input name="transaction_ref"></div><div class="field"><label>Preuve (capture)</label><input type="file" name="proof"></div>
           <div class="field"><label>Durée du prêt (crédit, ≤ 45 j)</label><input name="loan_days" inputmode="numeric" placeholder="45"></div></div>
           <p class="small muted">Wave / Orange Money : le paiement reste « en vérification » jusqu'à la confirmation du prestataire ou d'un responsable habilité.</p>

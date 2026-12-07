@@ -23,7 +23,7 @@ def _dev_log(kind, to, subject, body):
         fh.write(f"--- {kind} → {to}\nSujet : {subject}\n{body}\n\n")
 
 
-SUBJECTS_EN = {"activation": "Your Y-tioune access", "reset": "Reset your Y-tioune password"}
+SUBJECTS_EN = {"activation": "Your Yessal-Gui access", "reset": "Reset your Yessal-Gui password"}
 
 
 def _recipient_lang(to, lang=None):

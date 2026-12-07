@@ -1,4 +1,4 @@
-"""Parcours complets : commandes, paiements, caisse, commerçants, crédit, GPU, gestion locale, comptabilité."""
+"""Parcours complets : commandes, paiements, caisse, commerçants, crédit, gestion locale, comptabilité."""
 import hashlib
 import hmac
 import json
@@ -10,7 +10,7 @@ from sqlalchemy import select
 
 from ytioune.db import Session
 from ytioune.models import Loan, OutboxEvent
-from ytioune.services import (accounting_client, cash, credit, gpu, inventory, local, merchants, orders, payments,
+from ytioune.services import (accounting_client, cash, credit, inventory, local, merchants, orders, payments,
                               sales)
 from ytioune.utils import Conflict, DomainError, Forbidden, utcnow
 
@@ -36,12 +36,15 @@ def test_full_order_lifecycle(app, world):
     with pytest.raises(Forbidden):
         orders.review(world["pm2"], order, "approve")
     orders.review(world["pm"], order, "approve")
-    assert inventory.available(world["central"].id, world["rice"].id) == Decimal("490")
+    # Le point n'a pas de stock : la commande est réservée sur le stock de son quartier (200 kg reçus).
+    assert inventory.available(world["quartier_loc"].id, world["rice"].id) == Decimal("190")
     with pytest.raises(DomainError):
         orders.hand_over(world["pm"], order)  # pas avant paiement
-    orders.start_preparation(world["gerant"], order)
-    orders.ready_for_dispatch(world["gerant"], order)
-    orders.dispatch(world["gerant"], order)
+    with pytest.raises(Forbidden):  # le ravitaillement du point revient au responsable du quartier
+        orders.start_preparation(world["gerant"], order)
+    orders.start_preparation(world["quartier"], order)
+    orders.ready_for_dispatch(world["quartier"], order)
+    orders.dispatch(world["quartier"], order)
     orders.confirm_reception(world["pm"], order)
     assert order.status == "awaiting_payment"
     pay = payments.pay_order(world["pm"], order, "wave", transaction_ref="WAVE-1")
@@ -189,25 +192,6 @@ def test_credit_downgrade_and_regularization(app, world):
     loan.due_at = utcnow() - timedelta(days=31)  # cohérence avec l'horloge réelle pour le remboursement
     credit.record_repayment(world["pm"], c, "9000", "cash", world["point"].id)
     assert acc.status == "ok" and acc.limit == Decimal("40000") and acc.on_time_streak == 0
-
-
-def test_gpu_wallet_contribution_withdrawal_and_payment(app, world, client):
-    c = world["client"]
-    Session.commit()
-    headers = {"Authorization": "Bearer " + "s" * 40}
-    body = {"reference": "task-1", "user_id": c.id, "amount": "8000"}
-    assert client.post("/api/v1/gpu/contributions", json=body).status_code == 401
-    assert client.post("/api/v1/gpu/contributions", json=body, headers=headers).status_code == 201
-    assert client.post("/api/v1/gpu/contributions", json=body, headers=headers).status_code == 200
-    Session.expire_all()
-    assert gpu.balance(c.id) == Decimal("8000.00")
-    wd = gpu.request_withdrawal(c, "3000", "wave", "+221770000001")
-    with pytest.raises(Forbidden):
-        gpu.process_withdrawal(world["pm"], wd.id, "failed")
-    gpu.process_withdrawal(world["owner"], wd.id, "failed", note="Numéro invalide")
-    assert gpu.balance(c.id) == Decimal("8000.00")
-    with pytest.raises(DomainError):
-        gpu.request_withdrawal(c, "9000", "wave", "+221770000001")
 
 
 def test_local_device_sync_is_idempotent(app, world, client):

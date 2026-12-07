@@ -52,10 +52,25 @@ def relay_outbox(limit=500):
     return sent
 
 
+def _step(report, name, fn):
+    """Étape isolée : son échec est journalisé et n'empêche pas les suivantes."""
+    try:
+        report[name] = fn()
+        Session.commit()
+    except Exception:
+        Session.rollback()
+        log.exception("Étape %s en échec", name)
+        report[name] = "error"
+
+
 def tick():
     report = {}
     from . import platform
     _step(report, "backups", platform.scheduled)
+    from . import graph
+    _step(report, "graph", graph.sync)
+    from . import ai_review
+    _step(report, "ai_reviews", ai_review.run)
     day = utcnow().strftime("%Y-%m-%d")
     report["credit"] = credit.run_delinquency()
     report["merchant_late"] = merchants.mark_late_debts()

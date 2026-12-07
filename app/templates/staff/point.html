@@ -5,6 +5,7 @@
 {% call page_head(point.name, point.code ~ ' · Quartier ' ~ point.quartier.name, url_for('staff.home')) %}
   <a class="btn" href="{{ url_for('staff.pos', point_id=point.id) }}">Vente</a><a class="btn btn-outline" href="{{ url_for('staff.location_detail', location_id=loc.id) }}">Stock</a>
 {% endcall %}
+{% if point.photo %}<img src="{{ url_for('public.media', key=point.photo) }}" alt="Photo du point {{ point.name }}" style="width:100%;max-height:260px;object-fit:cover;border-radius:14px;margin-bottom:1rem">{% endif %}
 <div class="grid g2">
   <div class="card"><div class="card-body"><h3>Informations</h3>
     <form class="form" method="post">{{ csrf() }}

@@ -1,0 +1,19 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import empty, csrf, page_head %}
+{% block title %}Assistant{% endblock %}
+{% block main %}
+{% call page_head('Assistant Yessal-Gui') %}{% endcall %}
+<p class="muted small">Posez vos questions sur les produits, les prix ou vos démarches. L'assistant conseille et oriente : il ne passe ni ne modifie aucune commande.</p>
+<div class="card card-body">
+  {% for m in messages %}
+  <div style="margin:.4rem 0;{{ 'text-align:right' if m.role == 'user' }}">
+    <div style="display:inline-block;max-width:80%;padding:.5rem .8rem;border-radius:10px;white-space:pre-line;text-align:left;background:{{ 'var(--blue-50)' if m.role == 'user' else '#f5f8fd' }}">{{ m.content }}</div>
+    <div class="muted small">{{ m.created_at | dt }}{% if m.role == 'assistant' and m.engine == 'local' %} · réponse automatique{% endif %}</div>
+  </div>
+  {% else %}{{ empty('fa-robot', 'Aucun échange pour le moment.') }}{% endfor %}
+  <form id="fin" class="form" method="post" style="margin-top:1rem">{{ csrf() }}
+    <textarea name="message" rows="2" maxlength="1000" required placeholder="Votre question (ex. : prix du riz parfumé ?)"></textarea>
+    <button class="btn" type="submit"><i class="fa-solid fa-paper-plane"></i> Envoyer</button>
+  </form>
+</div>
+{% endblock %}

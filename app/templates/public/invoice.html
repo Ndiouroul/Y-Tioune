@@ -5,7 +5,7 @@
   <div class="card"><div class="card-body">
     <div class="row between"><div><span class="eyebrow">Facture</span><h1 style="margin:.2rem 0">{{ inv.number }}</h1>
       <span class="muted small">Émise le {{ inv.issued_at | dt }}</span></div>
-      <div class="right"><strong>Y-Thioune</strong><br><span class="small muted">{{ sale.point.name if sale.point else 'Commerçant partenaire' }}</span></div></div>
+      <div class="right"><strong>Yessal-Gui</strong><br><span class="small muted">{{ sale.point.name if sale.point else 'Commerçant partenaire' }}</span></div></div>
     {% from "partials/macros.html" import badge %}
     <p>Client : <strong>{{ sale.customer_name or 'Client comptoir' }}</strong> · Vente {{ sale.number }} · {{ badge(inv.status) }}</p>
     <div class="table-wrap"><table class="table">

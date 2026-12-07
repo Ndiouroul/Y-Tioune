@@ -30,8 +30,9 @@
   <form class="form" method="post" enctype="multipart/form-data">{{ csrf() }}<input type="hidden" name="action" value="contract"><div class="grid g3">
     <div class="field"><label>Régime</label><select name="regime">{% for k, v in regimes.items() %}<option value="{{ k }}" {{ 'selected' if s.contract and s.contract.regime == k }}>{{ v }}</option>{% endfor %}</select></div>
     <div class="field"><label>Valeur négociée</label><input name="initial_amount" value="{{ s.contract.initial_amount if s.contract }}"></div><div class="field"><label>Délai (jours)</label><input name="payment_terms_days" value="{{ s.contract.payment_terms_days if s.contract else 15 }}"></div>
-    <div class="field"><label>Pertes</label><select name="loss_policy"><option value="merchant">Commerçant</option><option value="company">Y-Thioune</option></select></div><div class="field"><label>Contrat signé</label><input type="file" name="contract"></div></div>
+    <div class="field"><label>Pertes</label><select name="loss_policy"><option value="merchant">Commerçant</option><option value="company">Yessal-Gui</option></select></div><div class="field"><label>Contrat signé</label><input type="file" name="contract"></div></div>
     <textarea name="conditions" rows="2" placeholder="Conditions">{{ s.contract.conditions if s.contract }}</textarea><button class="btn btn-outline">Nouveau contrat</button></form>
+  {% if s.contract and s.contract.document %}{% with review=s.contract.ai_review %}{% include "partials/ai_review.html" %}{% endwith %}{% endif %}
   <form class="row" method="post" style="gap:.3rem;margin-top:1rem">{{ csrf() }}<input type="hidden" name="action" value="status"><select name="status"><option value="active">Actif</option><option value="suspended">Suspendu</option><option value="closed">Clôturé</option></select><input name="reason" placeholder="Motif" required><button class="btn btn-sm">Changer le statut</button></form>
 </div></details>{% endif %}
 {% endblock %}

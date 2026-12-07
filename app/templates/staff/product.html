@@ -12,6 +12,7 @@
       <div class="field"><label>Description</label><textarea name="description" rows="3" {{ 'disabled' if not can_edit }}>{{ p.description }}</textarea></div>
       <p class="small muted">Unité de vente : {{ p.sale_unit }} · coût moyen pondéré : {{ p.avg_cost | fcfa }} / {{ p.sale_unit }}</p>
       {% if p.image %}<div style="margin:.5rem 0"><img src="{{ url_for('public.media', key=p.image) if not p.image.startswith('http') and not p.image.startswith('/media/') else p.image }}" alt="Photo {{ p.name }}" style="max-width:180px;border-radius:8px"></div>{% endif %}
+      {% if p.image %}{% with review=p.ai_review %}{% include "partials/ai_review.html" %}{% endwith %}{% endif %}
       {% if can_edit %}<label class="check"><input type="checkbox" name="available" value="1" {{ 'checked' if p.available }}> Disponible à la commande</label><div class="field"><label>Photo du produit</label><input type="file" name="image" accept="image/*"></div><button class="btn">Enregistrer</button>{% endif %}
     </form></div></div>
   <div class="card"><div class="card-body"><h3>Prix</h3>
@@ -24,4 +25,8 @@
   <div class="card"><div class="card-body"><h3>Règles de conditionnement / transformation</h3><ul>{% for r in conversions %}<li>{{ r.from_quantity | qty }} {{ p.stock_unit }} → {{ r.to_quantity | qty }} × {{ r.to_product.name }} {% if r.note %}<span class="muted small">({{ r.note }})</span>{% endif %}</li>{% else %}<li class="muted">Aucune règle.</li>{% endfor %}</ul>
     {% if can_edit %}<form method="post" class="form">{{ csrf() }}<input type="hidden" name="action" value="conversion"><div class="grid g3"><div class="field"><label>Quantité source</label><input name="from_quantity" required></div><div class="field"><label>Produit obtenu</label><select name="to_product_id">{% for o in products if o.id != p.id %}<option value="{{ o.id }}">{{ o.name }}</option>{% endfor %}</select></div><div class="field"><label>Quantité obtenue</label><input name="to_quantity" required></div></div><input name="note" placeholder="Note"><button class="btn btn-sm">Ajouter la règle</button></form>{% endif %}</div></div>
 </div>
+<div class="card" style="margin-top:1.2rem"><div class="card-head"><h3>Stock par lot <small class="muted">(le plus ancien est vendu en premier)</small></h3></div>
+{% if lots %}<div class="table-wrap"><table class="table"><thead><tr><th>Lot</th><th>Reçu le</th><th class="right">Restant</th><th class="right">Coût / {{ p.stock_unit }}</th><th class="right">Particulier</th><th class="right">Pro direct</th><th class="right">Pro revendeur</th></tr></thead><tbody>
+  {% for lot, left in lots %}<tr><td>{{ lot.lot_ref }}{% if loop.first %} <span class="badge">en vente</span>{% endif %}</td><td class="small">{{ lot.received_at | dt('%d/%m/%Y') }}</td><td class="right">{{ left | qty }} {{ p.stock_unit }}</td><td class="right">{{ lot.unit_cost | fcfa }}</td><td class="right">{{ lot.price_for('direct') | fcfa }}</td><td class="right">{{ lot.price_for('transformer') | fcfa }}</td><td class="right">{{ lot.price_for('reseller') | fcfa }}</td></tr>{% endfor %}
+</tbody></table></div>{% else %}<div class="card-body muted">Aucun lot en stock.</div>{% endif %}</div>
 {% endblock %}

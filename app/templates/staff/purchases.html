@@ -1,19 +1,35 @@
 {% extends "layouts/dashboard.html" %}
-{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
-{% block title %}Achats{% endblock %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head, drawer, drawer_button %}
+{% block title %}Factures d'achat{% endblock %}
 {% block main %}
-{% call page_head('Factures d\'achat', 'Les achats alimentent le stock général à la validation.') %}<a class="btn btn-outline" href="{{ url_for('staff.advances') }}">Avances à justifier</a>{% endcall %}
-<div class="grid g2">
-  <div class="card"><div class="card-body"><h3>Nouvelle facture</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="invoice">
-    <div class="grid g2"><div class="field"><label>Fournisseur</label><select name="supplier_id" required>{% for s in suppliers %}<option value="{{ s.id }}">{{ s.name }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Dépôt de réception</label><select name="location_id" required>{% for l in locations %}<option value="{{ l.id }}">{{ l.name }}</option>{% endfor %}</select></div>
-    <div class="field"><label>Date de la facture</label><input type="date" name="invoice_date" required></div><div class="field"><label>Réf. fournisseur</label><input name="supplier_reference"></div></div>
-    <button class="btn">Créer le brouillon</button></form></div></div>
-  <div class="card"><div class="card-body"><h3>Nouveau fournisseur</h3><form class="form" method="post">{{ csrf() }}<input type="hidden" name="action" value="supplier">
-    <div class="grid g2"><div class="field"><label>Nom</label><input name="name" required></div><div class="field"><label>Téléphone</label><input name="phone"></div><div class="field"><label>Email</label><input name="email" type="email"></div><div class="field"><label>Adresse</label><input name="address"></div></div>
-    <button class="btn btn-outline">Ajouter</button></form></div></div>
-</div>
-<div class="card" style="margin-top:1.2rem"><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Fournisseur</th><th>Date</th><th class="right">Total</th><th class="right">Payé</th><th>État</th></tr></thead><tbody>
-  {% for i in invoices %}<tr><td><a href="{{ url_for('staff.purchase_detail', invoice_id=i.id) }}">{{ i.number }}</a></td><td>{{ i.supplier.name }}</td><td>{{ i.invoice_date.strftime('%d/%m/%Y') }}</td><td class="right">{{ i.total | fcfa }}</td><td class="right">{{ i.amount_paid | fcfa }}</td><td>{{ badge(i.status) }}</td></tr>{% else %}<tr><td colspan="6" class="muted">Aucune facture.</td></tr>{% endfor %}
+{% call page_head('Factures d\'achat', 'Seule entrée des produits : le gérant saisit la facture, le propriétaire l\'autorise, le stock du département est chargé.') %}
+  {% if can_buy %}<form method="post" class="inline-form">{{ csrf() }}<input type="hidden" name="action" value="new"><button class="btn" type="submit"><i class="fa-solid fa-file-invoice"></i> Nouvelle facture</button></form>{{ drawer_button('d-fournisseur', 'Nouveau fournisseur', 'fa-truck', 'btn btn-outline') }}{% endif %}
+  <a class="btn btn-outline" href="{{ url_for('staff.advances') }}"><i class="fa-solid fa-money-bill-transfer"></i> Avances à justifier</a>
+{% endcall %}
+{% if not current_user.is_system %}
+  {% if not departments_open %}
+  <div class="notice warn">Aucun département n'est encore ouvert : une facture d'achat charge le stock d'un département.
+    {% if can_approve %}Ouvrez d'abord un département (le gérant est facultatif : vous pouvez tout faire vous-même en attendant de recruter).
+    <a class="btn btn-sm" href="{{ url_for('staff.organization_page') }}#d-departement" style="margin-left:.5rem"><i class="fa-solid fa-map"></i> Ouvrir un département</a>{% endif %}</div>
+  {% elif can_approve %}
+  <div class="notice">Vos propres factures sont enregistrées directement. Celles du gérant (ou de sa secrétaire) attendent votre autorisation : le stock n'est chargé et le fournisseur payé qu'après votre accord.</div>
+  {% elif not can_buy %}
+  <div class="notice">Les factures d'achat sont saisies par le propriétaire ou le gérant du département.</div>
+  {% endif %}
+{% endif %}
+{% if to_approve and can_approve %}
+<div class="card"><div class="card-head"><h3>À autoriser ({{ to_approve | length }})</h3></div><div class="table-wrap"><table class="table"><tbody>
+  {% for i in to_approve %}<tr><td><a href="{{ url_for('staff.purchase_detail', invoice_id=i.id) }}"><strong>{{ i.number }}</strong></a><div class="small muted">{{ i.location.name }} · soumise le {{ i.submitted_at | dt }}</div></td><td>{{ i.supplier.name if i.supplier else '—' }}</td><td class="right">{{ i.total | fcfa }}</td><td class="right"><a class="btn btn-sm" href="{{ url_for('staff.purchase_detail', invoice_id=i.id) }}">Examiner</a></td></tr>{% endfor %}
 </tbody></table></div></div>
+{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>N°</th><th>Fournisseur</th><th>Date</th><th class="right">Total</th><th class="right">Payé</th><th>État</th></tr></thead><tbody>
+  {% for i in invoices %}<tr><td><a href="{{ url_for('staff.purchase_detail', invoice_id=i.id) }}">{{ i.number }}</a></td><td>{{ i.supplier.name if i.supplier else '—' }}</td><td>{{ i.invoice_date.strftime('%d/%m/%Y') }}</td><td class="right">{{ i.total | fcfa }}</td><td class="right">{{ i.amount_paid | fcfa }}</td><td>{{ badge(i.status) }}</td></tr>{% else %}<tr><td colspan="6" class="muted">Aucune facture.</td></tr>{% endfor %}
+</tbody></table></div></div>
+{% if can_buy %}
+{% call drawer('d-fournisseur', 'Nouveau fournisseur', 'fa-truck') %}
+  <form class="form" method="post" data-ajax>{{ csrf() }}<input type="hidden" name="action" value="supplier">
+    <div class="grid g2"><div class="field"><label>Nom</label><input name="name" required></div><div class="field"><label>Téléphone</label><input name="phone"></div><div class="field"><label>Email</label><input name="email" type="email"></div><div class="field"><label>Adresse</label><input name="address"></div></div>
+    <button class="btn" type="submit">Ajouter</button></form>
+{% endcall %}
+{% endif %}
 {% endblock %}
