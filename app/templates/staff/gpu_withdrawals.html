@@ -1,0 +1,11 @@
+{% extends "layouts/dashboard.html" %}
+{% from "partials/macros.html" import badge, empty, csrf, idem, stat, item_lines, page_head %}
+{% block title %}Retraits GPU{% endblock %}
+{% block main %}
+{% call page_head('Retraits de rémunération GPU') %}{% endcall %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Date</th><th>Bénéficiaire</th><th>Moyen</th><th class="right">Montant</th><th>État</th><th></th></tr></thead><tbody>
+  {% for w in items %}<tr><td>{{ w.created_at | dt }}</td><td>{{ w.user.display_name }}</td><td>{{ w.method }} {{ w.phone }}</td><td class="right">{{ w.amount | fcfa }}</td><td>{{ badge(w.status) }}{% if w.receipt_number %} <span class="small mono">{{ w.receipt_number }}</span>{% endif %}</td>
+    <td>{% if w.status in ('requested','transferring') %}<form method="post" class="row" style="gap:.2rem">{{ csrf() }}<input type="hidden" name="withdrawal_id" value="{{ w.id }}"><input name="receipt" placeholder="Réf. transfert" style="max-width:120px"><input name="note" placeholder="Note" style="max-width:120px">
+      {% if w.status == 'requested' %}<button class="btn btn-sm btn-outline" name="outcome" value="transferring">En cours</button>{% endif %}<button class="btn btn-sm btn-success" name="outcome" value="completed">Effectué</button><button class="btn btn-sm btn-danger" name="outcome" value="failed">Échec (recréditer)</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td class="muted">Aucun retrait.</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}
